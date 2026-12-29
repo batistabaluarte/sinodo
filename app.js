@@ -557,7 +557,7 @@ function mostrarBloqueioPlano(usuario) {
     $("bloqueio-plano-titulo").textContent = "Sua igreja está no Plano simples";
     $("bloqueio-plano-texto").textContent =
       "O Plano simples libera só a área Suporte. Pastoral e Membro fazem parte do "
-      + "Plano completo (Suporte, Pastoral e Membro): R$ 65,00 mensal ou R$ 700 anual. "
+      + "Plano completo (Suporte, Pastoral e Membro). "
       + "Entre em contato com o desenvolvedor para mudar a sua igreja para o Plano completo.";
   } else {
     $("bloqueio-plano-titulo").textContent = motivo === "bloqueado"
@@ -927,8 +927,6 @@ function desenharAcesso() {
   const situacao = situacaoPlano(igreja, hojeISO());
   $("plano-status").textContent = (igreja.plano
       ? rotuloPlano(igreja)
-        + (igreja.planoValor != null ? " de " + fmt(igreja.planoValor) : "")
-        + (igreja.planoPagamentoEm ? ", pago em " + dataBR(igreja.planoPagamentoEm) : "")
         + (igreja.planoAte ? ", vencimento em " + dataBR(igreja.planoAte) : "")
       : "Sem plano cadastrado")
     + " — situação: " + situacao + ". "
