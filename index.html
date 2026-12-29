@@ -21,7 +21,7 @@
     <h1>SINODO</h1>
     <p class="subtitulo">O caixa da igreja, simples e seguro.</p>
     <p class="explicacao">Dízimos, ofertas e despesas organizados por mês, com relatório pronto para a liderança. Só quem a igreja autorizar vê o caixa.</p>
-    <p class="nota"><strong>Financeiro liberado na compra do SINODO.</strong> Administrativo e área do membro funcionam com plano mensal ou anual.</p>
+    <p class="nota"><strong>Suporte liberado na compra do SINODO.</strong> Pastoral e área do membro funcionam com plano mensal ou anual.</p>
 
     <div class="abas-acesso" role="tablist">
       <button id="aba-entrar" class="aba ativa" type="button">Entrar</button>
@@ -31,8 +31,8 @@
     <form id="form-entrar" autocomplete="on">
       <p class="nota" style="text-align:left"><strong>Como você vai entrar?</strong></p>
       <div class="tipos-login" role="radiogroup" aria-label="Tipo de login">
-        <button type="button" class="tipo-login ativa" data-tipo-login="financeiro">💰 Financeiro<small>Caixa da igreja</small></button>
-        <button type="button" class="tipo-login" data-tipo-login="administrativo">🗂️ Administrativo<small>Usuários e acessos</small></button>
+        <button type="button" class="tipo-login ativa" data-tipo-login="financeiro">💰 Suporte<small>Caixa da igreja</small></button>
+        <button type="button" class="tipo-login" data-tipo-login="administrativo">🕊️ Pastoral<small>Usuários e acessos</small></button>
         <button type="button" class="tipo-login" data-tipo-login="membro">🙏 Membro<small>Área do membro</small></button>
       </div>
       <input type="hidden" id="entrar-tipo" value="financeiro">
@@ -51,7 +51,7 @@
         <input id="criar-igreja" type="text" required placeholder="Ex.: Igreja Batista Central">
       </label>
       <label>Seu nome
-        <input id="criar-nome" type="text" required autocomplete="name" placeholder="Quem vai administrar">
+        <input id="criar-nome" type="text" required autocomplete="name" placeholder="Seu nome">
       </label>
       <label>E-mail
         <input id="criar-email" type="email" required autocomplete="username" placeholder="voce@exemplo.com">
@@ -61,15 +61,15 @@
       </label>
       <p id="criar-erro" class="erro" hidden></p>
       <button class="botao principal grande" type="submit">Criar o espaço da igreja</button>
-      <p class="nota">Você entra com login <strong>administrativo</strong> e depois autoriza as pessoas: login financeiro para o caixa (ver, lançar ou editar), administrativo para gerenciar e membro para a área do membro.</p>
+      <p class="nota">Você entra com login <strong>Pastoral</strong> e depois autoriza as pessoas: login Suporte para o caixa (ver, lançar ou editar), Pastoral para gerenciar e Membro para a área do membro.</p>
     </form>
 
     <div class="demo">
       <h2>Quer só conhecer?</h2>
       <p>Entre na igreja de exemplo, com valores fictícios:</p>
       <div class="demo-botoes">
-        <button type="button" class="botao claro" data-demo="financeiro">💰 Financeiro</button>
-        <button type="button" class="botao claro" data-demo="administrativo">🗂️ Administrativo</button>
+        <button type="button" class="botao claro" data-demo="financeiro">💰 Suporte</button>
+        <button type="button" class="botao claro" data-demo="administrativo">🕊️ Pastoral</button>
         <button type="button" class="botao claro" data-demo="membro">🙏 Membro</button>
       </div>
       <p class="nota">Exemplos: <strong>financeiro@exemplo.com</strong>, <strong>admin@exemplo.com</strong> e <strong>membro@exemplo.com</strong> · senha <strong>exemplo123</strong></p>
@@ -108,13 +108,13 @@
     <div class="bloco" style="text-align:center">
       <div style="font-size:2.4rem" aria-hidden="true">🔒</div>
       <h2 id="planos-titulo">Este acesso faz parte do plano SINODO</h2>
-      <p class="nota" id="planos-texto">O financeiro já está liberado na compra do aplicativo. O login administrativo e a área do membro funcionam com plano mensal ou anual.</p>
+      <p class="nota" id="planos-texto">O Suporte já está liberado na compra do aplicativo. O login Pastoral e a área do membro funcionam com plano mensal ou anual.</p>
       <div class="cartoes" style="grid-template-columns:repeat(2,1fr);text-align:left">
         <article class="cartao"><span>Plano mensal</span><strong>Mensal</strong>
-          <p class="nota">Administrativo completo e área do membro, mês a mês, sem fidelidade.</p>
+          <p class="nota">Área Pastoral completa e área do membro, mês a mês, sem fidelidade.</p>
           <button type="button" class="botao principal" data-plano="mensal">Assinar mensal</button></article>
         <article class="cartao"><span>Plano anual</span><strong>Anual</strong>
-          <p class="nota">Administrativo completo e área do membro o ano inteiro, com o melhor custo.</p>
+          <p class="nota">Área Pastoral completa e área do membro o ano inteiro, com o melhor custo.</p>
           <button type="button" class="botao dourado" data-plano="anual">Assinar anual</button></article>
       </div>
       <p class="nota" id="planos-nota">Versão de teste: nenhum pagamento real é cobrado. Tocar em assinar só simula a ativação do plano neste aparelho.</p>
@@ -137,7 +137,7 @@
         <button id="botao-nova-entrada" class="botao principal" type="button">+ Nova entrada</button>
         <button id="botao-nova-saida" class="botao dourado" type="button">− Nova saída</button>
       </div>
-      <p id="aviso-so-ver" class="nota" hidden>Seu acesso é só para ver. Para lançar, peça ao administrador da igreja para mudar seu papel.</p>
+      <p id="aviso-so-ver" class="nota" hidden>Seu acesso é só para ver. Para lançar, peça à área Pastoral da igreja para mudar seu papel.</p>
 
       <article class="bloco">
         <h3>Por congregação ou unidade</h3>
@@ -192,11 +192,11 @@
     <!-- ACESSO -->
     <section id="tela-acesso-usuarios" class="tela" hidden>
       <h2>Usuários e acessos</h2>
-      <p class="nota">Três tipos de login, bem separados: <strong>financeiro</strong> vê e lança o caixa conforme o papel (ver, lançar ou editar); <strong>administrativo</strong> gerencia a igreja, usuários e acessos, sem ver o caixa; <strong>membro</strong> acessa só a área do membro.</p>
+      <p class="nota">Três tipos de login, bem separados: <strong>Suporte</strong> vê e lança o caixa conforme o papel (ver, lançar ou editar); <strong>Pastoral</strong> gerencia a igreja, usuários e acessos, sem ver o caixa; <strong>Membro</strong> acessa só a área do membro.</p>
       <div class="bloco" id="bloco-plano">
         <h3>Plano da igreja</h3>
         <p id="plano-status" class="nota"></p>
-        <p class="nota">Financeiro: liberado na compra do SINODO. Administrativo e membro: plano mensal ou anual.</p>
+        <p class="nota">Suporte: liberado na compra do SINODO. Pastoral e Membro: plano mensal ou anual.</p>
         <div class="acoes">
           <button type="button" class="botao claro" data-plano="mensal">Plano mensal</button>
           <button type="button" class="botao claro" data-plano="anual">Plano anual</button>
@@ -212,12 +212,12 @@
         <label>Senha inicial <input id="usuario-senha" type="text" required minlength="6" placeholder="Entregue esta senha à pessoa"></label>
         <label>Tipo de login
           <select id="usuario-tipo">
-            <option value="financeiro" selected>Financeiro (caixa)</option>
-            <option value="administrativo">Administrativo (gerencia a igreja)</option>
+            <option value="financeiro" selected>Suporte (caixa)</option>
+            <option value="administrativo">Pastoral (gerencia a igreja)</option>
             <option value="membro">Membro (área do membro)</option>
           </select>
         </label>
-        <label id="campo-papel">Papel no financeiro
+        <label id="campo-papel">Papel no Suporte
           <select id="usuario-papel">
             <option value="ver">Ver (só consulta)</option>
             <option value="lancar" selected>Lançar e ver</option>
@@ -274,11 +274,11 @@
       <form id="form-oracao" class="bloco">
         <h3>Pedido de oração</h3>
         <label>Seu pedido
-          <textarea id="oracao-texto" rows="4" required placeholder="Escreva seu pedido. Só a administração da igreja vê."></textarea>
+          <textarea id="oracao-texto" rows="4" required placeholder="Escreva seu pedido. Só a área Pastoral da igreja vê."></textarea>
         </label>
         <button class="botao principal" type="submit">Enviar pedido de oração</button>
       </form>
-      <p class="nota">Nesta área você não vê o caixa nem a administração da igreja. É o seu espaço de membro.</p>
+      <p class="nota">Nesta área você não vê o caixa nem a área Pastoral da igreja. É o seu espaço de membro.</p>
     </section>
   </main>
   <footer class="rodape">SINODO · Caixa da igreja com acesso restrito</footer>

@@ -6,7 +6,7 @@
 const CATEGORIAS_ENTRADA = ["Dízimo", "Oferta", "Missões", "Campanha", "Outra entrada"];
 const CATEGORIAS_SAIDA = ["Aluguel", "Prebenda", "Ajuda pastoral", "Água", "Luz", "Manutenção", "Missões", "Obra social", "Outra saída"];
 const PAPEIS = { editar: "Editar e excluir", lancar: "Lançar e ver", ver: "Só ver" };
-const TIPOS = { financeiro: "Financeiro", administrativo: "Administrativo", membro: "Membro" };
+const TIPOS = { financeiro: "Suporte", administrativo: "Pastoral", membro: "Membro" };
 const CHAVE = "sinodo-v1";
 
 /* ---------- funções puras (testáveis) ---------- */
@@ -17,7 +17,7 @@ function pode(papel, acao) {
   return false; // autorizar pessoas e unidades: só principal
 }
 /* Três logins separados + modelo de venda:
-   financeiro liberado na compra; administrativo e membro só com plano. */
+   Suporte liberado na compra; Pastoral e Membro só com plano. */
 function areaDoTipo(tipo) {
   return { financeiro: ["painel", "lancamentos", "relatorio"],
            administrativo: ["acesso"], membro: ["membro"] }[tipo] || [];
@@ -30,7 +30,7 @@ function planoAtivo(igreja, hoje) {
 function acessoLiberado(usuario, igreja, hoje) {
   if (!usuario) return false;
   if (usuario.tipo === "financeiro") return true; // liberado na compra
-  return planoAtivo(igreja, hoje); // administrativo e membro: plano mensal/anual
+  return planoAtivo(igreja, hoje); // Pastoral e Membro: plano mensal/anual
 }
 function mesDe(dataISO) { return String(dataISO || "").slice(0, 7); }
 function doMes(lancamentos, mes) { return lancamentos.filter(l => mesDe(l.data) === mes); }
@@ -193,10 +193,10 @@ function entrarComo(usuario) {
   if (!liberado) {
     $("planos-titulo").textContent = usuario.tipo === "membro"
       ? "A área do membro faz parte do plano SINODO"
-      : "O administrativo faz parte do plano SINODO";
+      : "A área Pastoral faz parte do plano SINODO";
     $("planos-texto").textContent = usuario.tipo === "membro"
-      ? "Sua igreja ainda não tem plano mensal ou anual ativo. O financeiro já está liberado na compra; para a área do membro, peça à liderança da igreja para assinar o plano."
-      : "Sua igreja ainda não tem plano mensal ou anual ativo. O financeiro já está liberado na compra do aplicativo; assine o plano para gerenciar usuários, acessos e a área do membro.";
+      ? "Sua igreja ainda não tem plano mensal ou anual ativo. O Suporte já está liberado na compra; para a área do membro, peça à liderança da igreja para assinar o plano."
+      : "Sua igreja ainda não tem plano mensal ou anual ativo. O Suporte já está liberado na compra do aplicativo; assine o plano para gerenciar usuários, acessos e a área do membro.";
     document.querySelectorAll("#tela-planos [data-plano]").forEach(b => { b.hidden = usuario.tipo === "membro"; });
     $("planos-nota").hidden = usuario.tipo === "membro";
   }
@@ -220,7 +220,7 @@ $("form-entrar").addEventListener("submit", ev => {
   const email = $("entrar-email").value.trim().toLowerCase(), senha = $("entrar-senha").value;
   const tipo = $("entrar-tipo").value;
   const usuario = estado.usuarios.find(u => u.email.toLowerCase() === email && u.senha === senha && u.tipo === tipo);
-  if (!usuario) { $("entrar-erro").textContent = "E-mail, senha ou tipo de login não conferem. Confira se escolheu Financeiro, Administrativo ou Membro certo."; $("entrar-erro").hidden = false; return; }
+  if (!usuario) { $("entrar-erro").textContent = "E-mail, senha ou tipo de login não conferem. Confira se escolheu Suporte, Pastoral ou Membro certo."; $("entrar-erro").hidden = false; return; }
   $("entrar-erro").hidden = true; entrarComo(usuario);
 });
 $("form-criar").addEventListener("submit", ev => {
@@ -494,8 +494,8 @@ function desenharAcesso() {
   $("bloco-pedidos").hidden = !administrativo;
   $("plano-status").textContent = planoAtivo(igreja, hojeISO())
     ? "Plano " + igreja.plano + " ativo" + (igreja.planoAte ? " até " + dataBR(igreja.planoAte) : "")
-      + " — administrativo e área do membro liberados."
-    : "Sem plano ativo — administrativo e área do membro bloqueados. O financeiro continua liberado na compra.";
+      + " — Pastoral e área do membro liberados."
+    : "Sem plano ativo — Pastoral e área do membro bloqueados. O Suporte continua liberado na compra.";
   $("igreja-nome").value = igreja.nome;
   $("igreja-aviso").value = igreja.aviso || "";
   $("igreja-horarios").value = igreja.horarios || "";
@@ -504,7 +504,7 @@ function desenharAcesso() {
     <div class="info"><div class="titulo">${esc(u.nome)} <span class="etiqueta papel">${esc(TIPOS[u.tipo])}${u.tipo === "financeiro" ? " · " + esc(PAPEIS[u.papel]) : ""}</span></div>
     <div class="detalhe">${esc(u.email)}${u.id === usuario.id ? " · você" : ""}</div></div>
     ${administrativo && u.id !== usuario.id ? `<div class="item-acoes">
-      ${u.tipo === "financeiro" ? `<select data-papel="${u.id}" aria-label="Papel financeiro de ${esc(u.nome)}">
+      ${u.tipo === "financeiro" ? `<select data-papel="${u.id}" aria-label="Papel no Suporte de ${esc(u.nome)}">
         ${["ver", "lancar", "editar"].map(papel => `<option value="${papel}"${u.papel === papel ? " selected" : ""}>${PAPEIS[papel]}</option>`).join("")}
       </select>` : ""}
       <button type="button" class="perigo" data-remover="${u.id}">Retirar acesso</button></div>` : ""}
@@ -552,11 +552,11 @@ document.querySelectorAll("[data-plano]").forEach(botao => botao.addEventListene
   igreja.plano = botao.dataset.plano;
   igreja.planoAte = fim.getFullYear() + "-" + String(fim.getMonth() + 1).padStart(2, "0") + "-" + String(fim.getDate()).padStart(2, "0");
   salvar(); entrarComo(usuario);
-  recado("Plano " + igreja.plano + " ativado no teste, sem cobrança. Administrativo e membro liberados!");
+  recado("Plano " + igreja.plano + " ativado no teste, sem cobrança. Pastoral e Membro liberados!");
 }));
 $("botao-cancelar-plano").addEventListener("click", () => {
   const igreja = igrejaAtual();
-  if (!confirm("Cancelar o plano no teste? Administrativo e membro voltam a ficar bloqueados. O financeiro continua liberado na compra.")) return;
+  if (!confirm("Cancelar o plano no teste? Pastoral e Membro voltam a ficar bloqueados. O Suporte continua liberado na compra.")) return;
   igreja.plano = null; igreja.planoAte = null; salvar(); entrarComo(usuarioAtual());
 });
 $("lista-usuarios").addEventListener("change", ev => {
