@@ -10,6 +10,12 @@
    podcast na versão real (por exemplo, bucket de armazenamento
    do banco, com Pastoral enviando e membro ouvindo o publicado).
    Vazio = neste teste o áudio enviado fica guardado só neste
-   aparelho (IndexedDB), sem fingir que subiu para os membros. */
+   aparelho (IndexedDB), sem fingir que subiu para os membros.
+   areaDono: porta preparada para a conta real do dono do SINODO
+   (Junio) na versão real, com as igrejas, planos, pagamentos,
+   vencimentos e bloqueio/liberação no banco (ver migracao-sinodo.sql).
+   Vazio = neste teste a área do dono pede a senha de teste do dono
+   (não aparece na tela) e os dados ficam só neste aparelho; a
+   ligação real entre aparelhos e a cobrança entram depois. */
 window.SINODO_CONFIG = { supabaseUrl: "", supabaseAnonKey: "",
-  contatoDesenvolvedor: "", podcastArmazenamentoNuvem: "" };
+  contatoDesenvolvedor: "", podcastArmazenamentoNuvem: "", areaDono: "" };
