@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>SINODO — Caixa da Igreja</title>
-<meta name="description" content="SINODO: controle simples do caixa da igreja. Entradas, saídas, relatórios e acesso restrito para quem a igreja autorizar.">
+<title>SINODO — Gestão Eclesiástica</title>
+<meta name="description" content="SINODO: gestão eclesiástica. A vida da igreja simplificada, unindo no digital a comunhão real.">
 <meta name="theme-color" content="#12294d">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
@@ -19,8 +19,8 @@
       <svg viewBox="0 0 64 64" width="72" height="72"><circle cx="32" cy="32" r="30" fill="#12294d"/><circle cx="32" cy="32" r="29" fill="none" stroke="#c9a227" stroke-width="2"/><text x="32" y="43" text-anchor="middle" font-family="Georgia,serif" font-size="30" font-weight="bold" fill="#e8c766">S</text></svg>
     </div>
     <h1>SINODO</h1>
-    <p class="subtitulo">O caixa da igreja, simples e seguro.</p>
-    <p class="explicacao">Dízimos, ofertas e despesas organizados por mês, com relatório pronto para a liderança. Só quem a igreja autorizar vê o caixa.</p>
+    <p class="subtitulo">A vida da igreja simplificada, unindo no digital a comunhão real.</p>
+    <p class="explicacao">Gestão eclesiástica em um só lugar: comunidade, avisos, eventos, devocional e o cuidado com cada membro, com acesso restrito para quem a igreja autorizar.</p>
     <p class="nota"><strong>Suporte liberado na compra do SINODO.</strong> Pastoral e área do membro funcionam com plano mensal ou anual.</p>
 
     <div class="abas-acesso" role="tablist">
@@ -72,7 +72,18 @@
         <button type="button" class="botao claro" data-demo="administrativo">🕊️ Pastoral</button>
         <button type="button" class="botao claro" data-demo="membro">🙏 Membro</button>
       </div>
-      <p class="nota">Exemplos: <strong>financeiro@exemplo.com</strong>, <strong>admin@exemplo.com</strong> e <strong>membro@exemplo.com</strong> · senha <strong>exemplo123</strong></p>
+      <form id="form-demo-senha" hidden>
+        <label id="demo-senha-rotulo">Senha da área de teste
+          <input id="demo-senha" type="password" autocomplete="off" placeholder="Digite a senha desta área">
+        </label>
+        <p id="demo-senha-erro" class="erro" hidden></p>
+        <button class="botao principal grande" type="submit" id="demo-senha-botao">Entrar na igreja de teste</button>
+      </form>
+      <p class="nota"><strong>Versão de teste:</strong> cada botão acima pede a senha da sua área
+        para abrir a igreja de exemplo.<br>
+        💰 Suporte: senha <strong>dizimo</strong> ·
+        🕊️ Pastoral: senha <strong>1234</strong> ·
+        🙏 Membro: senha <strong>igreja</strong></p>
     </div>
     <p id="aviso-teste" class="aviso-teste" hidden>Versão de teste: os dados ficam guardados só neste aparelho. Não cadastre dados reais da sua igreja ainda.</p>
   </div>
@@ -101,8 +112,21 @@
     <button type="button" data-tela="lancamentos" data-area="financeiro">Lançamentos</button>
     <button type="button" data-tela="relatorio" data-area="financeiro">Relatório</button>
     <button type="button" data-tela="acesso" id="menu-acesso" data-area="administrativo">Usuários e acessos</button>
-    <button type="button" data-tela="membro" data-area="membro">Área do membro</button>
+    <button type="button" data-tela="inicio" data-area="membro administrativo">Início</button>
+    <button type="button" data-tela="mural" data-area="membro administrativo">Mural</button>
+    <button type="button" data-tela="avisos" data-area="membro administrativo">Avisos <span id="avisos-badge" class="badge" hidden></span></button>
+    <button type="button" data-tela="eventos" data-area="membro administrativo">Eventos</button>
+    <button type="button" data-tela="oracao" data-area="membro administrativo">Oração</button>
+    <button type="button" data-tela="devocional" data-area="membro administrativo">Devocional</button>
+    <button type="button" data-tela="podcast" data-area="membro administrativo">Podcast</button>
+    <button type="button" data-tela="dizimo" data-area="membro administrativo">Dízimo e oferta</button>
+    <button type="button" data-tela="ficha" data-area="membro administrativo">Minha ficha</button>
   </nav>
+
+  <div id="busca-global" class="busca-global" hidden>
+    <input id="busca-interna" type="search" placeholder="🔎 Buscar no aplicativo: avisos, eventos, devocional..." aria-label="Buscar no aplicativo">
+    <ul id="busca-resultados" class="lista busca-resultados"></ul>
+  </div>
 
   <section id="tela-planos" class="tela" hidden style="max-width:980px;margin:0 auto;padding:1rem">
     <div class="bloco" style="text-align:center">
@@ -242,8 +266,33 @@
         <label>Nome da igreja <input id="igreja-nome" required></label>
         <label>Aviso para os membros <textarea id="igreja-aviso" rows="3"></textarea></label>
         <label>Cultos e encontros <textarea id="igreja-horarios" rows="3" placeholder="Ex.: Domingo 19h · Quarta 20h"></textarea></label>
+        <label>Cultos semanais (um por linha: dia | hora | congregação | endereço)
+          <textarea id="igreja-cultos" rows="4" placeholder="Domingo | 19:00 | Sede | Rua Exemplo, 100"></textarea></label>
+        <h4>Devocional do dia</h4>
+        <label>Título <input id="igreja-devocional-titulo"></label>
+        <label>Versículo <input id="igreja-devocional-versiculo" placeholder="Ex.: Salmos 27:4"></label>
+        <label>Texto <textarea id="igreja-devocional-texto" rows="4"></textarea></label>
+        <h4>Podcast da igreja (episódio da semana)</h4>
+        <label>Título do episódio <input id="igreja-podcast-titulo"></label>
+        <label>Descrição <textarea id="igreja-podcast-descricao" rows="2"></textarea></label>
+        <label>Link do áudio (MP3) <input id="igreja-podcast-audio" type="url" placeholder="https://.../episodio.mp3"></label>
+        <h4>Dízimo e oferta (Pix da igreja)</h4>
+        <label>Chave Pix <input id="igreja-pix-chave"></label>
+        <div class="dois">
+          <label>Nome do recebedor <input id="igreja-pix-nome"></label>
+          <label>Banco <input id="igreja-pix-banco"></label>
+        </div>
         <button class="botao principal" type="submit">Salvar dados da igreja</button>
       </form>
+
+      <div class="bloco" id="bloco-membros" hidden>
+        <h3>Membros e fichas</h3>
+        <p class="nota">Endereço e telefone só aparecem aqui, para a área Pastoral. Nunca para outros membros.</p>
+        <ul id="lista-membros" class="lista"></ul>
+        <div class="acoes">
+          <button type="button" class="botao claro" id="botao-exportar-fichas">Exportar fichas (CSV)</button>
+        </div>
+      </div>
 
       <div class="bloco" id="bloco-pedidos" hidden>
         <h3>Pedidos de oração dos membros</h3>
@@ -260,28 +309,177 @@
         </div>
       </div>
     </section>
-    <!-- ÁREA DO MEMBRO -->
-    <section id="tela-membro" class="tela" hidden>
-      <h2 id="membro-saudacao">Área do membro</h2>
+    <!-- COMUNIDADE: mesmas funções do app da Baluarte, exceto jogos -->
+    <section id="tela-inicio" class="tela" hidden>
+      <h2 id="inicio-saudacao">Graça e Paz!</h2>
+      <div id="inicio-aniversario"></div>
+      <div id="inicio-destaque"></div>
       <div class="bloco">
-        <h3>Aviso da igreja</h3>
-        <p id="membro-aviso"></p>
+        <h3>📣 Aviso da igreja</h3>
+        <p id="inicio-aviso"></p>
+        <p id="inicio-horarios" style="white-space:pre-line" class="nota"></p>
       </div>
-      <div class="bloco">
-        <h3>Cultos e encontros</h3>
-        <p id="membro-horarios" style="white-space:pre-line"></p>
+      <div class="cartoes comunidade-atalhos">
+        <article class="cartao"><span>Devocional de hoje</span>
+          <strong id="inicio-devocional-titulo" class="titulo-cartao"></strong>
+          <p class="nota" id="inicio-devocional-versiculo"></p>
+          <button type="button" class="botao claro" data-ir="devocional">Ler o devocional</button></article>
+        <article class="cartao"><span>Podcast da semana</span>
+          <strong id="inicio-podcast-titulo" class="titulo-cartao"></strong>
+          <p class="nota">Ouça o episódio desta semana.</p>
+          <button type="button" class="botao claro" data-ir="podcast">Ouvir o podcast</button></article>
+        <article class="cartao"><span>Comunidade</span>
+          <strong class="titulo-cartao">Mural da igreja</strong>
+          <p class="nota">Postagens, curtidas e comentários dos irmãos.</p>
+          <button type="button" class="botao claro" data-ir="mural">Abrir o mural</button></article>
       </div>
-      <form id="form-oracao" class="bloco">
-        <h3>Pedido de oração</h3>
-        <label>Seu pedido
-          <textarea id="oracao-texto" rows="4" required placeholder="Escreva seu pedido. Só a área Pastoral da igreja vê."></textarea>
+      <div class="bloco" id="inicio-aniversariantes-mes-bloco">
+        <h3>🎂 Aniversariantes do mês</h3>
+        <ul id="inicio-aniversariantes-mes" class="lista simples"></ul>
+      </div>
+      <p class="nota">Sem internet, a parte leve do aplicativo continua abrindo neste aparelho: início, cultos, devocional, podcast guardado e Pix. Mural, avisos e ficha pedem conexão no uso real.</p>
+    </section>
+
+    <section id="tela-mural" class="tela" hidden>
+      <h2>Mural da comunidade</h2>
+      <form id="form-postagem" class="bloco">
+        <label>Compartilhe com a igreja
+          <textarea id="postagem-texto" rows="3" required placeholder="Um versículo, um testemunho, um agradecimento..."></textarea>
         </label>
+        <button class="botao principal" type="submit">Publicar no mural</button>
+      </form>
+      <div id="lista-postagens"></div>
+      <p id="mural-vazio" class="vazio" hidden>Nenhuma postagem ainda. Seja o primeiro a compartilhar!</p>
+    </section>
+
+    <section id="tela-avisos" class="tela" hidden>
+      <h2>📣 Avisos</h2>
+      <p class="nota">Aviso é diferente do mural: aqui só a área Pastoral publica.</p>
+      <form id="form-aviso" class="bloco" hidden>
+        <h3>Publicar aviso</h3>
+        <label>Título <input id="aviso-titulo" required></label>
+        <label>Texto <textarea id="aviso-texto" rows="3" required></textarea></label>
+        <label class="linha-check"><input type="checkbox" id="aviso-notificar" checked> Enviar notificação para todos</label>
+        <button class="botao principal" type="submit">Publicar aviso</button>
+      </form>
+      <div class="bloco">
+        <h3>🔔 Notificações</h3>
+        <ul id="lista-notificacoes" class="lista simples"></ul>
+        <p id="notificacoes-vazio" class="nota">Nenhuma notificação recebida ainda.</p>
+        <div class="acoes">
+          <button type="button" class="botao claro" id="botao-ativar-notificacoes">Ativar notificações neste aparelho</button>
+        </div>
+        <p class="nota">No iPhone, adicione o aplicativo à tela inicial para receber notificações com ele fechado.</p>
+      </div>
+      <ul id="lista-avisos" class="lista"></ul>
+      <p id="avisos-vazio" class="vazio" hidden>Nenhum aviso publicado ainda.</p>
+    </section>
+
+    <section id="tela-eventos" class="tela" hidden>
+      <h2>📅 Eventos</h2>
+      <form id="form-evento" class="bloco" hidden>
+        <h3>Publicar evento</h3>
+        <label>Título <input id="evento-titulo" required></label>
+        <div class="dois">
+          <label>Data <input id="evento-data" type="date" required></label>
+          <label>Hora <input id="evento-hora" type="time" value="19:00" required></label>
+        </div>
+        <div class="dois">
+          <label>Congregação ou unidade <select id="evento-unidade"></select></label>
+          <label>Endereço <input id="evento-endereco"></label>
+        </div>
+        <label>Descrição <textarea id="evento-descricao" rows="2"></textarea></label>
+        <button class="botao principal" type="submit">Publicar evento</button>
+      </form>
+      <div id="evento-detalhe"></div>
+      <ul id="lista-eventos" class="lista"></ul>
+      <p id="eventos-vazio" class="vazio" hidden>Nenhum evento próximo cadastrado.</p>
+    </section>
+
+    <section id="tela-oracao" class="tela" hidden>
+      <h2>🙏 Pedidos de oração</h2>
+      <form id="form-oracao" class="bloco">
+        <label>Seu pedido
+          <textarea id="oracao-texto" rows="4" required placeholder="Escreva seu pedido de oração..."></textarea>
+        </label>
+        <div class="tipos-login dois-opcoes" role="radiogroup" aria-label="Quem pode ver">
+          <button type="button" class="tipo-login ativa" data-visibilidade="publica">Público<small>A igreja ora junto</small></button>
+          <button type="button" class="tipo-login" data-visibilidade="particular">Particular<small>Só a área Pastoral vê</small></button>
+        </div>
+        <input type="hidden" id="oracao-visibilidade" value="publica">
+        <p class="nota">Nenhum número de telefone é mostrado nos pedidos de oração.</p>
         <button class="botao principal" type="submit">Enviar pedido de oração</button>
       </form>
-      <p class="nota">Nesta área você não vê o caixa nem a área Pastoral da igreja. É o seu espaço de membro.</p>
+      <div id="lista-oracoes"></div>
+      <p id="oracoes-vazio" class="vazio" hidden>Nenhum pedido ainda.</p>
+    </section>
+
+    <section id="tela-devocional" class="tela" hidden>
+      <h2>📖 Devocional diário</h2>
+      <article class="bloco devocional">
+        <p class="nota" id="devocional-data"></p>
+        <h3 id="devocional-titulo"></h3>
+        <p class="versiculo" id="devocional-versiculo"></p>
+        <p id="devocional-texto" style="white-space:pre-line"></p>
+      </article>
+    </section>
+
+    <section id="tela-podcast" class="tela" hidden>
+      <h2>🎙️ Podcast da igreja</h2>
+      <article class="bloco">
+        <p class="nota">Episódio da semana</p>
+        <h3 id="podcast-titulo"></h3>
+        <p id="podcast-descricao"></p>
+        <audio id="podcast-audio" controls preload="metadata" style="width:100%"></audio>
+        <p class="nota" id="podcast-sem-audio" hidden>O áudio deste episódio ainda não foi colocado pela área Pastoral.</p>
+      </article>
+    </section>
+
+    <section id="tela-dizimo" class="tela" hidden>
+      <h2>Dízimo e oferta</h2>
+      <article class="bloco" style="text-align:center">
+        <p>“Cada um contribua segundo propôs no seu coração.”</p>
+        <p class="nota">Pix da igreja</p>
+        <p><strong id="pix-chave" style="font-size:1.15rem;word-break:break-all"></strong></p>
+        <p class="nota"><span id="pix-nome"></span><br><span id="pix-banco"></span></p>
+        <div class="acoes">
+          <button type="button" class="botao principal" id="botao-copiar-pix">Copiar chave Pix</button>
+        </div>
+        <p class="nota" id="pix-vazio" hidden>A chave Pix ainda não foi cadastrada pela área Pastoral.</p>
+      </article>
+    </section>
+
+    <section id="tela-ficha" class="tela" hidden>
+      <h2>Minha ficha de membro</h2>
+      <p class="nota">Seu endereço e telefone só a área Pastoral vê. Nunca aparecem para outros membros.</p>
+      <form id="form-ficha" class="bloco">
+        <label>Nome completo <input id="ficha-nome" required></label>
+        <div class="dois">
+          <label>Nascimento <input id="ficha-nascimento" type="date"></label>
+          <label>Telefone / WhatsApp <input id="ficha-telefone" type="tel"></label>
+        </div>
+        <label>E-mail <input id="ficha-email" type="email" readonly></label>
+        <label>Endereço <input id="ficha-endereco"></label>
+        <div class="dois">
+          <label>Congregação <select id="ficha-congregacao"></select></label>
+          <label>Batizado nas águas?
+            <select id="ficha-batismo"><option value="">—</option><option>Sim</option><option>Não</option></select></label>
+        </div>
+        <div class="dois">
+          <label>Cargo <input id="ficha-cargo" placeholder="Ex.: Membro, Diácono, Pastora"></label>
+          <label>Ministério <input id="ficha-ministerio" placeholder="Ex.: Louvor, Recepção"></label>
+        </div>
+        <div class="dois">
+          <label>Estado civil
+            <select id="ficha-estado-civil"><option value="">—</option><option>Solteiro(a)</option>
+            <option>Casado(a)</option><option>Viúvo(a)</option><option>Divorciado(a)</option></select></label>
+          <label>Como conheceu a igreja <input id="ficha-como-conheceu"></label>
+        </div>
+        <button class="botao principal" type="submit">Salvar minha ficha</button>
+      </form>
     </section>
   </main>
-  <footer class="rodape">SINODO · Caixa da igreja com acesso restrito</footer>
+  <footer class="rodape">SINODO · A vida da igreja simplificada, unindo no digital a comunhão real.</footer>
 </div>
 
 <!-- ======== FORMULÁRIO DE LANÇAMENTO ======== -->

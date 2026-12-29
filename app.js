@@ -18,9 +18,82 @@ function pode(papel, acao) {
 }
 /* Três logins separados + modelo de venda:
    Suporte liberado na compra; Pastoral e Membro só com plano. */
+const TELAS_COMUNIDADE = ["inicio", "mural", "avisos", "eventos", "oracao",
+  "devocional", "podcast", "dizimo", "ficha"];
 function areaDoTipo(tipo) {
   return { financeiro: ["painel", "lancamentos", "relatorio"],
-           administrativo: ["acesso"], membro: ["membro"] }[tipo] || [];
+           administrativo: ["acesso", ...TELAS_COMUNIDADE],
+           membro: [...TELAS_COMUNIDADE] }[tipo] || [];
+}
+/* Aniversário: quem faz aniversário hoje (29/02 celebra em 28/02 fora de bissexto). */
+function fazAniversario(nascimento, hojeISO) {
+  if (!nascimento || !hojeISO) return false;
+  const [, mesN, diaN] = nascimento.split("-").map(Number);
+  const [ano, mes, dia] = hojeISO.split("-").map(Number);
+  if (mesN === mes && diaN === dia) return true;
+  const bissexto = (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
+  return mesN === 2 && diaN === 29 && mes === 2 && dia === 28 && !bissexto;
+}
+function aniversariantesDoDia(usuarios, hojeISO) {
+  return (usuarios || []).filter(u => u.ficha && fazAniversario(u.ficha.nascimento, hojeISO));
+}
+function aniversariantesDoMes(usuarios, mes) {
+  return (usuarios || []).filter(u => u.ficha && u.ficha.nascimento
+    && Number(u.ficha.nascimento.slice(5, 7)) === Number(mes))
+    .sort((a, b) => a.ficha.nascimento.slice(8, 10).localeCompare(b.ficha.nascimento.slice(8, 10)));
+}
+/* Próximo encontro: culto semanal ou evento; evento hoje/amanhã ganha destaque. */
+function proximoEncontro(cultos, eventos, agora) {
+  const base = agora ? new Date(agora) : new Date();
+  const candidatos = [];
+  (cultos || []).forEach(culto => {
+    const [hora, minuto] = String(culto.hora || "19:00").split(":").map(Number);
+    for (let somar = 0; somar < 8; somar++) {
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + somar, hora, minuto || 0);
+      if (d.getDay() === Number(culto.diaSemana) && d >= base) {
+        candidatos.push({ tipo: "culto", titulo: culto.nome, quando: d,
+          unidade: culto.unidade || "", endereco: culto.endereco || "" });
+        break;
+      }
+    }
+  });
+  (eventos || []).forEach(evento => {
+    const [hora, minuto] = String(evento.hora || "19:00").split(":").map(Number);
+    const [ano, mes, dia] = String(evento.data || "").split("-").map(Number);
+    if (!ano) return;
+    const d = new Date(ano, mes - 1, dia, hora, minuto || 0);
+    if (d >= new Date(base.getFullYear(), base.getMonth(), base.getDate())) {
+      candidatos.push({ tipo: "evento", titulo: evento.titulo, quando: d,
+        unidade: evento.unidade || "", endereco: evento.endereco || "",
+        descricao: evento.descricao || "", id: evento.id });
+    }
+  });
+  candidatos.sort((a, b) => a.quando - b.quando);
+  const hoje = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  const dias = d => Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - hoje) / 86400000);
+  const eventoDestaque = candidatos.find(c => c.tipo === "evento" && dias(c.quando) <= 1);
+  const escolhido = eventoDestaque || candidatos[0] || null;
+  if (escolhido) {
+    escolhido.dias = dias(escolhido.quando);
+    escolhido.destaque = escolhido.dias <= 1;
+    escolhido.quandoISO = escolhido.quando.getFullYear() + "-"
+      + String(escolhido.quando.getMonth() + 1).padStart(2, "0") + "-"
+      + String(escolhido.quando.getDate()).padStart(2, "0");
+    escolhido.hora = String(escolhido.quando.getHours()).padStart(2, "0") + ":"
+      + String(escolhido.quando.getMinutes()).padStart(2, "0");
+  }
+  return escolhido;
+}
+function semAcento(texto) {
+  return String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+function buscar(termo, itens) {
+  const palavras = semAcento(termo).split(/\s+/).filter(Boolean);
+  if (!palavras.length) return [];
+  return (itens || []).filter(item => {
+    const texto = semAcento([item.titulo, item.texto, item.tela].join(" "));
+    return palavras.every(p => texto.includes(p));
+  });
 }
 function planoAtivo(igreja, hoje) {
   if (!igreja || !igreja.plano) return false;
@@ -89,7 +162,8 @@ function gerarCSV(lancamentos, mes) {
 }
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { pode, areaDoTipo, planoAtivo, acessoLiberado, mesDe, doMes, somar, resumoMes, porCategoria, porUnidade,
-    ultimosMeses, fmt, escaparCSV, gerarCSV, CATEGORIAS_ENTRADA, CATEGORIAS_SAIDA };
+    ultimosMeses, fmt, escaparCSV, gerarCSV, CATEGORIAS_ENTRADA, CATEGORIAS_SAIDA,
+    fazAniversario, aniversariantesDoDia, aniversariantesDoMes, proximoEncontro, semAcento, buscar };
 }
 
 /* ---------- aplicativo no navegador ---------- */
@@ -135,6 +209,128 @@ function exemplos() {
   lancar(0, 12, "saida", "Manutenção", 480, "Sede", "Pix", "Reparo do telhado");
   return lista;
 }
+
+function fotoExemplo(unidade, cor1, cor2) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420">`
+    + `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">`
+    + `<stop offset="0" stop-color="${cor1}"/><stop offset="1" stop-color="${cor2}"/></linearGradient></defs>`
+    + `<rect width="960" height="420" fill="url(#g)"/>`
+    + `<g fill="#ffffff" opacity="0.92"><rect x="400" y="190" width="160" height="150" rx="6"/>`
+    + `<path d="M385 195 L480 120 L575 195 Z"/><rect x="468" y="70" width="24" height="70"/>`
+    + `<rect x="448" y="92" width="64" height="20"/><rect x="455" y="265" width="50" height="75" fill="${cor1}"/></g>`
+    + `<text x="480" y="385" text-anchor="middle" font-family="Georgia,serif" font-size="34" fill="#e8c766">${unidade} (EXEMPLO)</text></svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+function padroesIgreja(igreja) {
+  igreja.unidades = igreja.unidades && igreja.unidades.length ? igreja.unidades : ["Sede"];
+  igreja.unidadesInfo = igreja.unidadesInfo || {};
+  igreja.unidades.forEach(unidade => {
+    igreja.unidadesInfo[unidade] = igreja.unidadesInfo[unidade] || { endereco: "", foto: "" };
+  });
+  igreja.cultos = igreja.cultos || [];
+  igreja.pix = igreja.pix || { chave: "", nome: "", banco: "" };
+  igreja.devocional = igreja.devocional || { data: "", titulo: "", versiculo: "", texto: "" };
+  igreja.podcast = igreja.podcast || { titulo: "", descricao: "", audioUrl: "", data: "" };
+  return igreja;
+}
+function conteudoExemplo(estado) {
+  const hoje = new Date();
+  const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")
+    + "-" + String(d.getDate()).padStart(2, "0");
+  const amanha = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1);
+  const emDias = n => iso(new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + n));
+  const igreja = estado.igrejas.find(i => i.id === "igreja-exemplo");
+  if (igreja) {
+    padroesIgreja(igreja);
+    if (!igreja.cultos.length) igreja.cultos = [
+      { nome: "Culto da Família", diaSemana: 0, hora: "19:00", unidade: "Sede", endereco: "Rua Exemplo, 100, Centro (EXEMPLO)" },
+      { nome: "Culto da Palavra", diaSemana: 3, hora: "20:00", unidade: "Sede", endereco: "Rua Exemplo, 100, Centro (EXEMPLO)" },
+      { nome: "Escola Bíblica e Culto", diaSemana: 0, hora: "09:00", unidade: "Filial", endereco: "Av. Exemplo, 200, Bairro Exemplo (EXEMPLO)" },
+      { nome: "Culto de Oração", diaSemana: 2, hora: "20:00", unidade: "Filial", endereco: "Av. Exemplo, 200, Bairro Exemplo (EXEMPLO)" }
+    ];
+    if (!igreja.unidadesInfo.Sede.endereco) igreja.unidadesInfo.Sede =
+      { endereco: "Rua Exemplo, 100, Centro (EXEMPLO)", foto: fotoExemplo("Sede", "#12294d", "#1b3a6b") };
+    if (!igreja.unidadesInfo.Filial || !igreja.unidadesInfo.Filial.endereco) igreja.unidadesInfo.Filial =
+      { endereco: "Av. Exemplo, 200, Bairro Exemplo (EXEMPLO)", foto: fotoExemplo("Filial", "#5b3a12", "#8a5a1d") };
+    if (!igreja.pix.chave) igreja.pix =
+      { chave: "igreja@exemplo.com", nome: "Igreja Exemplo (EXEMPLO)", banco: "Banco Exemplo" };
+    if (!igreja.devocional.titulo) igreja.devocional = { data: iso(hoje),
+      titulo: "Firmes na fé (EXEMPLO)", versiculo: "Salmos 27:4",
+      texto: "Graça e Paz! Uma coisa peço ao Senhor: habitar na casa do Senhor todos os dias da minha vida. "
+        + "Comece o dia buscando a presença de Deus antes de qualquer outra coisa. FIQUE NA FÉ (EXEMPLO)" };
+    if (!igreja.podcast.titulo) igreja.podcast = { data: iso(hoje),
+      titulo: "Episódio da semana (EXEMPLO)",
+      descricao: "Uma palavra para fortalecer a sua fé durante a semana. A área Pastoral coloca o áudio do episódio aqui. (EXEMPLO)",
+      audioUrl: "" };
+  }
+  const maria = estado.usuarios.find(u => u.id === "u-membro");
+  if (maria && !maria.ficha) maria.ficha = {
+    nascimento: "1990-" + iso(hoje).slice(5), telefone: "(31) 90000-0000 (EXEMPLO)",
+    endereco: "Rua Exemplo, 10, Centro (EXEMPLO)", congregacao: "Sede", batismo: "Sim",
+    cargo: "Membro", ministerio: "Louvor", estadoCivil: "Solteira", comoConheceu: "Convite de uma amiga" };
+  if (!estado.usuarios.some(u => u.id === "u-membro2")) estado.usuarios.push({
+    id: "u-membro2", igrejaId: "igreja-exemplo", nome: "João Exemplo",
+    email: "joao@exemplo.com", senha: "igreja", tipo: "membro", papel: null,
+    ficha: { nascimento: "1988-" + iso(amanha).slice(5), telefone: "(31) 91111-1111 (EXEMPLO)",
+      endereco: "Av. Exemplo, 20, Bairro Exemplo (EXEMPLO)", congregacao: "Filial", batismo: "Sim",
+      cargo: "Membro", ministerio: "Recepção", estadoCivil: "Casado", comoConheceu: "Culto de domingo" } });
+  if (!estado.usuarios.some(u => u.id === "u-pastor")) estado.usuarios.push({
+    id: "u-pastor", igrejaId: "igreja-exemplo", nome: "Pastor Exemplo",
+    email: "pastor@exemplo.com", senha: "igreja", tipo: "membro", papel: null,
+    ficha: { nascimento: "1980-05-10", telefone: "", endereco: "", congregacao: "Sede",
+      batismo: "Sim", cargo: "Pastor", ministerio: "Pastoral", estadoCivil: "Casado",
+      comoConheceu: "Fundador" } });
+  estado.postagens = estado.postagens || [];
+  if (!estado.postagens.length) estado.postagens = [
+    { id: "post-exemplo-1", igrejaId: "igreja-exemplo", autorId: "u-pastor", nome: "Pastor Exemplo",
+      cargo: "Pastor", texto: "Graça e Paz, igreja! Domingo teremos Santa Ceia. Prepare o coração e traga sua família. (EXEMPLO)",
+      data: iso(hoje), curtidas: ["u-membro2"], exemplo: true,
+      comentarios: [{ id: "com-exemplo-1", autorId: "u-membro", nome: "Maria Exemplo", cargo: "Membro",
+        texto: "Amém! Estaremos lá. (EXEMPLO)", data: iso(hoje) }] },
+    { id: "post-exemplo-2", igrejaId: "igreja-exemplo", autorId: "u-membro2", nome: "João Exemplo",
+      cargo: "Membro", texto: "Agradeço a Deus pela semana de oração. Foi bênção! (EXEMPLO)",
+      data: emDias(-1), curtidas: [], comentarios: [], exemplo: true }
+  ];
+  estado.avisos = estado.avisos || [];
+  if (!estado.avisos.length) estado.avisos = [
+    { id: "aviso-exemplo-1", igrejaId: "igreja-exemplo", titulo: "Santa Ceia neste domingo (EXEMPLO)",
+      texto: "Neste domingo teremos Santa Ceia nos cultos da Sede e da Filial. Chegue um pouco mais cedo para orarmos juntos.",
+      data: iso(hoje), autor: "Secretaria Exemplo", exemplo: true },
+    { id: "aviso-exemplo-2", igrejaId: "igreja-exemplo", titulo: "Ensaio do louvor (EXEMPLO)",
+      texto: "O ensaio do ministério de louvor será no sábado, às 16h, na Sede.",
+      data: emDias(-2), autor: "Secretaria Exemplo", exemplo: true }
+  ];
+  estado.eventos = estado.eventos || [];
+  if (!estado.eventos.length) estado.eventos = [
+    { id: "evento-exemplo-1", igrejaId: "igreja-exemplo", titulo: "Vigília de Oração (EXEMPLO)",
+      data: emDias(1), hora: "22:00", unidade: "Sede", endereco: "Rua Exemplo, 100, Centro (EXEMPLO)",
+      descricao: "Uma noite de oração, louvor e Palavra. Traga sua Bíblia.", exemplo: true },
+    { id: "evento-exemplo-2", igrejaId: "igreja-exemplo", titulo: "Batismo nas Águas (EXEMPLO)",
+      data: emDias(9), hora: "09:00", unidade: "Filial", endereco: "Av. Exemplo, 200, Bairro Exemplo (EXEMPLO)",
+      descricao: "Celebração do batismo dos novos irmãos. Convide sua família.", exemplo: true },
+    { id: "evento-exemplo-passado", igrejaId: "igreja-exemplo", titulo: "Evento Passado (EXEMPLO)",
+      data: emDias(-3), hora: "19:00", unidade: "Sede", endereco: "Rua Exemplo, 100, Centro (EXEMPLO)",
+      descricao: "Este evento já passou e não aparece na lista.", exemplo: true }
+  ];
+  estado.notificacoes = estado.notificacoes || [];
+  estado.parabens = estado.parabens || [];
+  estado.pedidos = estado.pedidos || [];
+  if (!estado.pedidos.length) estado.pedidos = [
+    { id: "pedido-exemplo-1", igrejaId: "igreja-exemplo", autorId: "u-membro2", nome: "João Exemplo",
+      texto: "Peço oração pela saúde da minha mãe. (EXEMPLO)", data: iso(hoje),
+      visibilidade: "publica", orando: ["u-membro"], exemplo: true }
+  ];
+  const senhasExemplo = { "admin@exemplo.com": "1234", "financeiro@exemplo.com": "dizimo",
+    "lancar@exemplo.com": "dizimo", "ver@exemplo.com": "dizimo",
+    "membro@exemplo.com": "igreja", "joao@exemplo.com": "igreja", "pastor@exemplo.com": "igreja" };
+  estado.usuarios.forEach(u => {
+    u.ficha = u.ficha || {};
+    if (senhasExemplo[u.email]) u.senha = senhasExemplo[u.email];
+  });
+  estado.igrejas.forEach(padroesIgreja);
+  return estado;
+}
+
 function estadoInicial() {
   return {
     igrejas: [{ id: "igreja-exemplo", nome: "Igreja Exemplo (demonstração)", unidades: ["Sede", "Filial"],
@@ -142,14 +338,15 @@ function estadoInicial() {
       aviso: "Graça e Paz! Neste domingo teremos Santa Ceia. Traga sua família. (EXEMPLO)",
       horarios: "Domingo 19h — Culto da família\nQuarta 20h — Culto da Palavra (EXEMPLO)" }],
     usuarios: [
-      { id: "u-admin", igrejaId: "igreja-exemplo", nome: "Secretaria Exemplo", email: "admin@exemplo.com", senha: "exemplo123", tipo: "administrativo", papel: null },
-      { id: "u-financeiro", igrejaId: "igreja-exemplo", nome: "Tesoureira Exemplo", email: "financeiro@exemplo.com", senha: "exemplo123", tipo: "financeiro", papel: "editar" },
-      { id: "u-lancar", igrejaId: "igreja-exemplo", nome: "Auxiliar Exemplo", email: "lancar@exemplo.com", senha: "exemplo123", tipo: "financeiro", papel: "lancar" },
-      { id: "u-ver", igrejaId: "igreja-exemplo", nome: "Conselho Exemplo", email: "ver@exemplo.com", senha: "exemplo123", tipo: "financeiro", papel: "ver" },
-      { id: "u-membro", igrejaId: "igreja-exemplo", nome: "Maria Exemplo", email: "membro@exemplo.com", senha: "exemplo123", tipo: "membro", papel: null }
+      { id: "u-admin", igrejaId: "igreja-exemplo", nome: "Secretaria Exemplo", email: "admin@exemplo.com", senha: "1234", tipo: "administrativo", papel: null },
+      { id: "u-financeiro", igrejaId: "igreja-exemplo", nome: "Tesoureira Exemplo", email: "financeiro@exemplo.com", senha: "dizimo", tipo: "financeiro", papel: "editar" },
+      { id: "u-lancar", igrejaId: "igreja-exemplo", nome: "Auxiliar Exemplo", email: "lancar@exemplo.com", senha: "dizimo", tipo: "financeiro", papel: "lancar" },
+      { id: "u-ver", igrejaId: "igreja-exemplo", nome: "Conselho Exemplo", email: "ver@exemplo.com", senha: "dizimo", tipo: "financeiro", papel: "ver" },
+      { id: "u-membro", igrejaId: "igreja-exemplo", nome: "Maria Exemplo", email: "membro@exemplo.com", senha: "igreja", tipo: "membro", papel: null }
     ],
     lancamentos: exemplos(),
     pedidos: [],
+    postagens: [], avisos: [], eventos: [], notificacoes: [], parabens: [],
     sessaoUsuarioId: null
   };
 }
@@ -157,9 +354,9 @@ function carregar() {
   try {
     const bruto = localStorage.getItem(CHAVE);
     if (bruto) { const e = JSON.parse(bruto);
-      if (e && e.igrejas && e.usuarios && e.usuarios.every(u => u.tipo)) { e.pedidos = e.pedidos || []; return e; } }
+      if (e && e.igrejas && e.usuarios && e.usuarios.every(u => u.tipo)) return conteudoExemplo(e); }
   } catch (_) { /* começa de novo */ }
-  return estadoInicial();
+  return conteudoExemplo(estadoInicial());
 }
 function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (_) { recado("Não consegui guardar neste aparelho. Comprovante muito grande?"); } }
 const usuarioAtual = () => estado.usuarios.find(u => u.id === estado.sessaoUsuarioId) || null;
@@ -220,7 +417,10 @@ $("form-entrar").addEventListener("submit", ev => {
   const email = $("entrar-email").value.trim().toLowerCase(), senha = $("entrar-senha").value;
   const tipo = $("entrar-tipo").value;
   const usuario = estado.usuarios.find(u => u.email.toLowerCase() === email && u.senha === senha && u.tipo === tipo);
-  if (!usuario) { $("entrar-erro").textContent = "E-mail, senha ou tipo de login não conferem. Confira se escolheu Suporte, Pastoral ou Membro certo."; $("entrar-erro").hidden = false; return; }
+  if (!usuario) { $("entrar-erro").textContent = "Não consegui entrar: e-mail, senha ou área não conferem. "
+    + "Confira se escolheu a área certa (Suporte, Pastoral ou Membro) e a senha dela. "
+    + "Na versão de teste: Suporte usa a senha dizimo, Pastoral usa 1234 e Membro usa igreja.";
+    $("entrar-erro").hidden = false; return; }
   $("entrar-erro").hidden = true; entrarComo(usuario);
 });
 $("form-criar").addEventListener("submit", ev => {
@@ -229,19 +429,43 @@ $("form-criar").addEventListener("submit", ev => {
   if (estado.usuarios.some(u => u.email.toLowerCase() === email)) {
     $("criar-erro").textContent = "Já existe acesso com este e-mail. Use a aba Entrar."; $("criar-erro").hidden = false; return;
   }
-  const igreja = { id: uid(), nome: $("criar-igreja").value.trim(), unidades: ["Sede"],
+  const igreja = padroesIgreja({ id: uid(), nome: $("criar-igreja").value.trim(), unidades: ["Sede"],
     plano: null, planoAte: null, aviso: "Graça e Paz! Seja bem-vindo à nossa igreja.",
-    horarios: "Domingo 19h — Culto da família" };
+    horarios: "Domingo 19h — Culto da família",
+    cultos: [{ nome: "Culto da Família", diaSemana: 0, hora: "19:00", unidade: "Sede", endereco: "" }] });
   const usuario = { id: uid(), igrejaId: igreja.id, nome: $("criar-nome").value.trim(),
-    email, senha: $("criar-senha").value, tipo: "administrativo", papel: null };
+    email, senha: $("criar-senha").value, tipo: "administrativo", papel: null, ficha: {} };
   estado.igrejas.push(igreja); estado.usuarios.push(usuario); salvar();
   entrarComo(usuario);
 });
+/* Igreja de teste: cada botão lá embaixo pede a senha da sua área
+   (Junio, 28/12/2026): Suporte dizimo, Pastoral 1234, Membro igreja. */
+const SENHAS_TESTE = { financeiro: "dizimo", administrativo: "1234", membro: "igreja" };
+let demoPendente = null;
 document.querySelectorAll("[data-demo]").forEach(botao => botao.addEventListener("click", () => {
-  const mapa = { financeiro: "u-financeiro", administrativo: "u-admin", membro: "u-membro" };
-  const usuario = estado.usuarios.find(u => u.id === mapa[botao.dataset.demo]);
-  if (usuario) entrarComo(usuario);
+  demoPendente = botao.dataset.demo;
+  $("demo-senha-rotulo").firstChild.textContent =
+    "Senha da área " + TIPOS[demoPendente] + " da igreja de teste ";
+  $("demo-senha-botao").textContent = "Entrar como " + TIPOS[demoPendente] + " na igreja de teste";
+  $("demo-senha").value = "";
+  $("demo-senha-erro").hidden = true;
+  $("form-demo-senha").hidden = false;
+  $("demo-senha").focus();
 }));
+$("form-demo-senha").addEventListener("submit", ev => {
+  ev.preventDefault();
+  if (!demoPendente) return;
+  if ($("demo-senha").value !== SENHAS_TESTE[demoPendente]) {
+    $("demo-senha-erro").textContent = "Senha errada para a área " + TIPOS[demoPendente]
+      + ". Confira a senha desta área na versão de teste e tente de novo.";
+    $("demo-senha-erro").hidden = false;
+    return;
+  }
+  const mapa = { financeiro: "u-financeiro", administrativo: "u-admin", membro: "u-membro" };
+  const usuario = estado.usuarios.find(u => u.id === mapa[demoPendente]);
+  $("form-demo-senha").hidden = true;
+  if (usuario) entrarComo(usuario);
+});
 $("botao-sair").addEventListener("click", () => {
   estado.sessaoUsuarioId = null; salvar(); mostrarAcesso();
 });
@@ -249,11 +473,9 @@ $("botao-sair").addEventListener("click", () => {
 /* ---------- navegação ---------- */
 function trocarTela(nome) {
   document.querySelectorAll(".menu button").forEach(b => b.classList.toggle("ativo", b.dataset.tela === nome));
-  $("tela-painel").hidden = nome !== "painel";
-  $("tela-lancamentos").hidden = nome !== "lancamentos";
-  $("tela-relatorio").hidden = nome !== "relatorio";
-  $("tela-acesso-usuarios").hidden = nome !== "acesso";
-  $("tela-membro").hidden = nome !== "membro";
+  document.querySelectorAll("#conteudo-app > .tela").forEach(tela => { tela.hidden = true; });
+  const alvo = $(nome === "acesso" ? "tela-acesso-usuarios" : "tela-" + nome);
+  if (alvo) alvo.hidden = false;
 }
 document.querySelectorAll(".menu button").forEach(b =>
   b.addEventListener("click", () => { trocarTela(b.dataset.tela); atualizarTudo(); }));
@@ -265,13 +487,14 @@ function atualizarTudo() {
   $("topo-nome").textContent = usuario.nome + " · " + TIPOS[usuario.tipo]
     + (usuario.tipo === "financeiro" ? " (" + PAPEIS[usuario.papel] + ")" : "");
   document.querySelectorAll(".menu button").forEach(b => {
-    b.hidden = b.dataset.area !== usuario.tipo;
+    b.hidden = !(b.dataset.area || "").split(" ").includes(usuario.tipo);
   });
+  $("busca-global").hidden = usuario.tipo === "financeiro";
   $("acoes-lancar").hidden = !pode(usuario.papel, "lancar");
   $("aviso-so-ver").hidden = pode(usuario.papel, "lancar");
   if (usuario.tipo === "financeiro") { desenharPainel(); desenharLista(); desenharRelatorio(); }
   if (usuario.tipo === "administrativo") desenharAcesso();
-  if (usuario.tipo === "membro") desenharMembro();
+  if (usuario.tipo !== "financeiro") desenharComunidade();
 }
 
 /* ---------- painel ---------- */
@@ -492,6 +715,7 @@ function desenharAcesso() {
   $("bloco-unidades").hidden = !administrativo;
   $("form-igreja").hidden = !administrativo;
   $("bloco-pedidos").hidden = !administrativo;
+  $("bloco-membros").hidden = !administrativo;
   $("plano-status").textContent = planoAtivo(igreja, hojeISO())
     ? "Plano " + igreja.plano + " ativo" + (igreja.planoAte ? " até " + dataBR(igreja.planoAte) : "")
       + " — Pastoral e área do membro liberados."
@@ -499,6 +723,17 @@ function desenharAcesso() {
   $("igreja-nome").value = igreja.nome;
   $("igreja-aviso").value = igreja.aviso || "";
   $("igreja-horarios").value = igreja.horarios || "";
+  $("igreja-cultos").value = (igreja.cultos || []).map(c =>
+    [DIAS_SEMANA[c.diaSemana], c.hora, c.unidade, c.endereco, c.nome].join(" | ")).join("\n");
+  $("igreja-devocional-titulo").value = igreja.devocional.titulo || "";
+  $("igreja-devocional-versiculo").value = igreja.devocional.versiculo || "";
+  $("igreja-devocional-texto").value = igreja.devocional.texto || "";
+  $("igreja-podcast-titulo").value = igreja.podcast.titulo || "";
+  $("igreja-podcast-descricao").value = igreja.podcast.descricao || "";
+  $("igreja-podcast-audio").value = igreja.podcast.audioUrl || "";
+  $("igreja-pix-chave").value = igreja.pix.chave || "";
+  $("igreja-pix-nome").value = igreja.pix.nome || "";
+  $("igreja-pix-banco").value = igreja.pix.banco || "";
   const pessoas = estado.usuarios.filter(u => u.igrejaId === igreja.id);
   $("lista-usuarios").innerHTML = pessoas.map(u => `<li>
     <div class="info"><div class="titulo">${esc(u.nome)} <span class="etiqueta papel">${esc(TIPOS[u.tipo])}${u.tipo === "financeiro" ? " · " + esc(PAPEIS[u.papel]) : ""}</span></div>
@@ -509,39 +744,557 @@ function desenharAcesso() {
       </select>` : ""}
       <button type="button" class="perigo" data-remover="${u.id}">Retirar acesso</button></div>` : ""}
     </li>`).join("");
-  $("lista-unidades").innerHTML = igreja.unidades.map(u => `<li>
-    <span class="titulo">${esc(u)}</span>
-    ${administrativo && igreja.unidades.length > 1 ? `<button type="button" class="perigo" data-unidade="${esc(u)}" style="border:1px solid var(--borda);background:#fff;border-radius:9px;padding:.4rem .65rem;font-weight:700">Remover</button>` : ""}
-    </li>`).join("");
+  $("lista-unidades").innerHTML = igreja.unidades.map(u => {
+    const info = (igreja.unidadesInfo || {})[u] || {};
+    return `<li><div class="info" style="flex:1">
+      <span class="titulo">${esc(u)}</span>
+      <div class="detalhe">${esc(info.endereco || "Endereço não cadastrado")}</div>
+      ${administrativo ? `<div class="dois">
+        <label>Endereço <input data-unidade-endereco="${esc(u)}" value="${esc(info.endereco || "")}"></label>
+        <label>Foto da congregação (link) <input data-unidade-foto="${esc(u)}"
+          value="${esc(String(info.foto || "").startsWith("data:") ? "" : info.foto || "")}"
+          placeholder="https://.../foto.jpg"></label></div>` : ""}
+      </div>
+      ${administrativo && igreja.unidades.length > 1 ? `<button type="button" class="perigo" data-unidade="${esc(u)}" style="border:1px solid var(--borda);background:#fff;border-radius:9px;padding:.4rem .65rem;font-weight:700">Remover</button>` : ""}
+      </li>`;
+  }).join("");
   const pedidos = (estado.pedidos || []).filter(pedido => pedido.igrejaId === igreja.id)
     .slice().sort((a, b) => b.data.localeCompare(a.data));
   $("pedidos-vazio").hidden = pedidos.length > 0;
   $("lista-pedidos").innerHTML = pedidos.map(pedido => `<li><div class="info">
-    <div class="titulo">${esc(pedido.nome)}</div>
-    <div class="detalhe">${dataBR(pedido.data)}<br>${esc(pedido.texto)}</div></div></li>`).join("");
+    <div class="titulo">${esc(pedido.nome)}
+      ${pedido.visibilidade === "particular" ? '<span class="etiqueta papel">Particular</span>' : '<span class="etiqueta papel">Público</span>'}</div>
+    <div class="detalhe">${dataBR(pedido.data)} · ${(pedido.orando || []).length} orando<br>${esc(pedido.texto)}</div></div></li>`).join("");
+  const membros = estado.usuarios.filter(u => u.igrejaId === igreja.id && u.tipo !== "financeiro");
+  $("lista-membros").innerHTML = membros.map(membro => {
+    const ficha = membro.ficha || {};
+    const telefoneDigitos = String(ficha.telefone || "").replace(/\D/g, "");
+    return `<li><div class="info">
+      <div class="titulo">${esc(membro.nome)}${etiquetaCargo(ficha.cargo)}
+        <span class="etiqueta papel">${esc(TIPOS[membro.tipo])}</span></div>
+      <div class="detalhe">${esc(membro.email)}
+        ${ficha.congregacao ? " · " + esc(ficha.congregacao) : ""}
+        ${ficha.nascimento ? "<br>Nascimento: " + dataBR(ficha.nascimento) : ""}
+        ${ficha.telefone ? "<br>Telefone: " + esc(ficha.telefone) : ""}
+        ${ficha.endereco ? "<br>Endereço: " + esc(ficha.endereco) : ""}
+        ${ficha.ministerio ? "<br>Ministério: " + esc(ficha.ministerio) : ""}</div></div>
+      <div class="item-acoes">
+        ${telefoneDigitos.length >= 10
+          ? `<a class="botao claro pequeno" target="_blank" rel="noopener"
+               href="https://wa.me/55${telefoneDigitos}">Abrir WhatsApp</a>` : ""}
+        ${ficha.endereco
+          ? `<a class="botao claro pequeno" target="_blank" rel="noopener"
+               href="https://waze.com/ul?q=${encodeURIComponent(ficha.endereco)}&navigate=yes">Abrir no Waze</a>` : ""}
+      </div></li>`;
+  }).join("");
 }
-function desenharMembro() {
+/* ---------- comunidade (membro e Pastoral; sem jogos) ---------- */
+const DIAS_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const daIgreja = lista => { const i = igrejaAtual();
+  return i ? (lista || []).filter(item => item.igrejaId === i.id) : []; };
+const ehPastoral = () => { const u = usuarioAtual(); return !!u && u.tipo === "administrativo"; };
+function etiquetaCargo(cargo) {
+  return /pastor/i.test(cargo || "") ? ` <span class="etiqueta cargo">${esc(cargo)}</span>` : "";
+}
+function fotoDaUnidade(unidade) {
+  const igreja = igrejaAtual();
+  const info = (igreja.unidadesInfo || {})[unidade] || {};
+  return info.foto || fotoExemplo(unidade || "Igreja", "#12294d", "#1b3a6b");
+}
+function botoesRota(endereco) {
+  if (!endereco) return "";
+  const q = encodeURIComponent(endereco);
+  return `<div class="acoes rota">
+    <a class="botao principal" target="_blank" rel="noopener" href="https://waze.com/ul?q=${q}&navigate=yes">Abrir no Waze</a>
+    <a class="botao claro" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${q}">Abrir no Maps</a>
+  </div>`;
+}
+function notificarTodos(titulo, texto) {
+  const igreja = igrejaAtual();
+  estado.notificacoes = estado.notificacoes || [];
+  estado.notificacoes.push({ id: uid(), igrejaId: igreja.id, titulo, texto,
+    data: hojeISO(), lidaPor: [] });
+}
+function desenharComunidade() {
+  desenharInicio(); desenharMural(); desenharAvisos(); desenharEventos();
+  desenharOracoes(); desenharDevocionalPodcastPix(); desenharFicha(); atualizarBadgeAvisos();
+}
+function atualizarBadgeAvisos() {
+  const usuario = usuarioAtual();
+  const naoLidas = daIgreja(estado.notificacoes)
+    .filter(n => !(n.lidaPor || []).includes(usuario.id)).length;
+  const badge = $("avisos-badge");
+  badge.hidden = naoLidas === 0;
+  badge.textContent = naoLidas > 9 ? "9+" : String(naoLidas);
+}
+function desenharInicio() {
+  const usuario = usuarioAtual(), igreja = igrejaAtual(), hoje = hojeISO();
+  const aniversariantes = aniversariantesDoDia(
+    estado.usuarios.filter(u => u.igrejaId === igreja.id), hoje);
+  const euAniversario = aniversariantes.some(u => u.id === usuario.id);
+  $("inicio-saudacao").textContent = euAniversario
+    ? "🎉 Feliz aniversário, " + usuario.nome.split(" ")[0] + "!"
+    : "Graça e Paz, " + usuario.nome.split(" ")[0] + "!";
+  $("inicio-saudacao").classList.toggle("aniversario-destaque", euAniversario);
+  const recebidos = daIgreja(estado.parabens).filter(p => p.paraId === usuario.id);
+  $("inicio-aniversario").innerHTML = aniversariantes.map(pessoa => {
+    if (pessoa.id === usuario.id) {
+      return `<div class="bloco aniversario"><h3>🎂 Hoje é o seu aniversário!</h3>
+        <p>Que Deus abençoe o seu novo ano.</p>
+        ${recebidos.length ? `<ul class="lista simples">${recebidos.map(p =>
+          `<li><div class="info"><div class="titulo">${esc(p.deNome)}</div>
+           <div class="detalhe">${esc(p.texto)}</div></div></li>`).join("")}</ul>`
+          : `<p class="nota">Os parabéns dos irmãos aparecem aqui.</p>`}</div>`;
+    }
+    return `<div class="bloco aniversario"><h3>🎁 Hoje é o aniversário de ${esc(pessoa.nome)}. Envie os seus parabéns!</h3>
+      <form class="form-parabens" data-para="${pessoa.id}">
+        <label>Mensagem para ${esc(pessoa.nome.split(" ")[0])}
+          <textarea rows="2" required>Feliz aniversário, ${esc(pessoa.nome.split(" ")[0])}! Que Deus abençoe o seu novo ano. </textarea></label>
+        <button class="botao dourado" type="submit">🎁 Enviar parabéns</button>
+      </form></div>`;
+  }).join("");
+  const encontro = proximoEncontro(igreja.cultos, daIgreja(estado.eventos), new Date());
+  $("inicio-destaque").innerHTML = encontro ? `<article class="bloco destaque-encontro">
+      <img class="foto-congregacao" src="${esc(fotoDaUnidade(encontro.unidade))}"
+        alt="Foto da congregação ${esc(encontro.unidade)}">
+      <p class="nota">${encontro.tipo === "evento" ? "📅 Evento" : "⛪ Próximo culto"}
+        ${encontro.dias === 0 ? "· <strong>HOJE</strong>" : encontro.dias === 1 ? "· <strong>AMANHÃ</strong>" : ""}</p>
+      <h3>${esc(encontro.titulo)}</h3>
+      <p>${DIAS_SEMANA[encontro.quando.getDay()]}, ${dataBR(encontro.quandoISO)} às ${encontro.hora}
+        ${encontro.unidade ? "· " + esc(encontro.unidade) : ""}
+        ${encontro.endereco ? "<br>" + esc(encontro.endereco) : ""}
+        ${encontro.descricao ? "<br>" + esc(encontro.descricao) : ""}</p>
+      ${botoesRota(encontro.endereco)}
+    </article>` : "";
+  const avisoRecente = daIgreja(estado.avisos).slice()
+    .sort((a, b) => b.data.localeCompare(a.data))[0];
+  $("inicio-aviso").textContent = avisoRecente
+    ? avisoRecente.titulo + " — " + avisoRecente.texto
+    : (igreja.aviso || "Graça e Paz! Seja bem-vindo.");
+  $("inicio-horarios").textContent = igreja.horarios || "";
+  $("inicio-devocional-titulo").textContent = igreja.devocional.titulo || "Devocional do dia";
+  $("inicio-devocional-versiculo").textContent = igreja.devocional.versiculo || "";
+  $("inicio-podcast-titulo").textContent = igreja.podcast.titulo || "Episódio da semana";
+  const doMesAtual = aniversariantesDoMes(
+    estado.usuarios.filter(u => u.igrejaId === igreja.id), Number(hoje.slice(5, 7)));
+  $("inicio-aniversariantes-mes").innerHTML = doMesAtual.length
+    ? doMesAtual.map(u => `<li><span class="titulo">🎂 ${esc(u.nome)}</span>
+        <span class="detalhe">dia ${u.ficha.nascimento.slice(8, 10)}</span></li>`).join("")
+    : `<li><span class="detalhe">Nenhum aniversariante neste mês.</span></li>`;
+}
+document.addEventListener("submit", ev => {
+  const form = ev.target.closest(".form-parabens"); if (!form) return;
+  ev.preventDefault();
   const usuario = usuarioAtual(), igreja = igrejaAtual();
-  $("membro-saudacao").textContent = "Graça e Paz, " + usuario.nome.split(" ")[0] + "!";
-  $("membro-aviso").textContent = igreja.aviso || "Graça e Paz! Seja bem-vindo.";
-  $("membro-horarios").textContent = igreja.horarios || "";
+  const para = estado.usuarios.find(u => u.id === form.dataset.para); if (!para) return;
+  estado.parabens = estado.parabens || [];
+  estado.parabens.push({ id: uid(), igrejaId: igreja.id, deId: usuario.id, deNome: usuario.nome,
+    paraId: para.id, paraNome: para.nome, texto: form.querySelector("textarea").value.trim(),
+    data: hojeISO() });
+  salvar(); desenharInicio();
+  recado("Parabéns enviados para " + para.nome.split(" ")[0] + "! 🎉");
+});
+document.querySelectorAll("[data-ir]").forEach(botao => botao.addEventListener("click", () => {
+  trocarTela(botao.dataset.ir); atualizarTudo();
+}));
+
+/* mural */
+function desenharMural() {
+  const usuario = usuarioAtual();
+  const posts = daIgreja(estado.postagens).slice()
+    .sort((a, b) => b.data.localeCompare(a.data));
+  $("mural-vazio").hidden = posts.length > 0;
+  $("lista-postagens").innerHTML = posts.map(post => {
+    const curtiu = (post.curtidas || []).includes(usuario.id);
+    return `<article class="bloco postagem">
+      <div class="titulo">${esc(post.nome)}${etiquetaCargo(post.cargo)}
+        ${post.exemplo ? '<span class="etiqueta">EXEMPLO</span>' : ""}</div>
+      <div class="detalhe">${dataBR(post.data)}</div>
+      <p>${esc(post.texto)}</p>
+      <div class="item-acoes" style="justify-content:flex-start">
+        <button type="button" data-curtir="${post.id}">${curtiu ? "❤️" : "🤍"} ${(post.curtidas || []).length}</button>
+        ${post.autorId === usuario.id || ehPastoral()
+          ? `<button type="button" class="perigo" data-excluir-post="${post.id}">Excluir</button>` : ""}
+      </div>
+      <ul class="lista simples comentarios">${(post.comentarios || []).map(c =>
+        `<li><div class="info"><div class="titulo">${esc(c.nome)}${etiquetaCargo(c.cargo)}</div>
+         <div class="detalhe">${esc(c.texto)}</div></div></li>`).join("")}</ul>
+      <form class="form-comentario linha-form" data-post="${post.id}">
+        <input required placeholder="Escreva um comentário..." aria-label="Comentário">
+        <button class="botao claro" type="submit">Comentar</button>
+      </form>
+    </article>`;
+  }).join("");
+}
+$("form-postagem").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const usuario = usuarioAtual(), igreja = igrejaAtual();
+  estado.postagens = estado.postagens || [];
+  estado.postagens.push({ id: uid(), igrejaId: igreja.id, autorId: usuario.id,
+    nome: usuario.nome, cargo: (usuario.ficha || {}).cargo || "",
+    texto: $("postagem-texto").value.trim(), data: hojeISO(),
+    curtidas: [], comentarios: [], exemplo: false });
+  ev.target.reset(); salvar(); desenharMural(); recado("Publicado no mural!");
+});
+$("lista-postagens").addEventListener("click", ev => {
+  const usuario = usuarioAtual();
+  const curtir = ev.target.closest("button[data-curtir]");
+  const excluir = ev.target.closest("button[data-excluir-post]");
+  if (curtir) {
+    const post = estado.postagens.find(p => p.id === curtir.dataset.curtir); if (!post) return;
+    post.curtidas = post.curtidas || [];
+    post.curtidas = post.curtidas.includes(usuario.id)
+      ? post.curtidas.filter(id => id !== usuario.id) : [...post.curtidas, usuario.id];
+    salvar(); desenharMural();
+  } else if (excluir && confirm("Excluir esta postagem do mural?")) {
+    estado.postagens = estado.postagens.filter(p => p.id !== excluir.dataset.excluirPost);
+    salvar(); desenharMural(); recado("Postagem excluída.");
+  }
+});
+$("lista-postagens").addEventListener("submit", ev => {
+  const form = ev.target.closest(".form-comentario"); if (!form) return;
+  ev.preventDefault();
+  const usuario = usuarioAtual();
+  const post = estado.postagens.find(p => p.id === form.dataset.post); if (!post) return;
+  post.comentarios = post.comentarios || [];
+  post.comentarios.push({ id: uid(), autorId: usuario.id, nome: usuario.nome,
+    cargo: (usuario.ficha || {}).cargo || "",
+    texto: form.querySelector("input").value.trim(), data: hojeISO() });
+  salvar(); desenharMural();
+});
+
+/* avisos e notificações */
+function desenharAvisos() {
+  const usuario = usuarioAtual();
+  $("form-aviso").hidden = !ehPastoral();
+  const avisos = daIgreja(estado.avisos).slice().sort((a, b) => b.data.localeCompare(a.data));
+  $("avisos-vazio").hidden = avisos.length > 0;
+  $("lista-avisos").innerHTML = avisos.map(aviso => `<li><div class="info">
+    <div class="titulo">📣 ${esc(aviso.titulo)} ${aviso.exemplo ? '<span class="etiqueta">EXEMPLO</span>' : ""}</div>
+    <div class="detalhe">${dataBR(aviso.data)}${aviso.autor ? " · " + esc(aviso.autor) : ""}<br>${esc(aviso.texto)}</div></div>
+    ${ehPastoral() ? `<div class="item-acoes"><button type="button" class="perigo" data-excluir-aviso="${aviso.id}">Excluir</button></div>` : ""}
+    </li>`).join("");
+  const notificacoes = daIgreja(estado.notificacoes).slice()
+    .sort((a, b) => b.data.localeCompare(a.data));
+  $("notificacoes-vazio").hidden = notificacoes.length > 0;
+  $("lista-notificacoes").innerHTML = notificacoes.map(n => `<li><div class="info">
+    <div class="titulo">🔔 ${esc(n.titulo)}${(n.lidaPor || []).includes(usuario.id) ? "" : ' <span class="etiqueta">NOVO</span>'}</div>
+    <div class="detalhe">${dataBR(n.data)} · ${esc(n.texto)}</div></div></li>`).join("");
+}
+$("form-aviso").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const usuario = usuarioAtual(), igreja = igrejaAtual();
+  estado.avisos = estado.avisos || [];
+  const aviso = { id: uid(), igrejaId: igreja.id, titulo: $("aviso-titulo").value.trim(),
+    texto: $("aviso-texto").value.trim(), data: hojeISO(), autor: usuario.nome, exemplo: false };
+  estado.avisos.push(aviso);
+  if ($("aviso-notificar").checked) notificarTodos(aviso.titulo, aviso.texto);
+  ev.target.reset(); $("aviso-notificar").checked = true;
+  salvar(); desenharComunidade(); recado("Aviso publicado!");
+});
+$("lista-avisos").addEventListener("click", ev => {
+  const botao = ev.target.closest("button[data-excluir-aviso]"); if (!botao) return;
+  if (!confirm("Excluir este aviso?")) return;
+  estado.avisos = estado.avisos.filter(a => a.id !== botao.dataset.excluirAviso);
+  salvar(); desenharComunidade(); recado("Aviso excluído.");
+});
+$("botao-ativar-notificacoes").addEventListener("click", async () => {
+  const usuario = usuarioAtual();
+  daIgreja(estado.notificacoes).forEach(n => {
+    n.lidaPor = n.lidaPor || [];
+    if (!n.lidaPor.includes(usuario.id)) n.lidaPor.push(usuario.id);
+  });
+  salvar(); desenharComunidade();
+  if (!("Notification" in window)) {
+    recado("Neste aparelho, as notificações ficam na caixa de recados do aplicativo.");
+    return;
+  }
+  try {
+    const permissao = await Notification.requestPermission();
+    recado(permissao === "granted"
+      ? "Notificações ativadas neste aparelho! 🔔"
+      : "Permissão não concedida. As notificações continuam na caixa de recados.");
+  } catch (_) { recado("As notificações ficam na caixa de recados do aplicativo."); }
+});
+
+/* eventos */
+function desenharEventos() {
+  const igreja = igrejaAtual();
+  $("form-evento").hidden = !ehPastoral();
+  const unidadeAtual = $("evento-unidade").value;
+  $("evento-unidade").innerHTML = igreja.unidades.map(u => `<option>${esc(u)}</option>`).join("");
+  if (unidadeAtual) $("evento-unidade").value = unidadeAtual;
+  const hoje = hojeISO();
+  const eventos = daIgreja(estado.eventos).filter(e => e.data >= hoje)
+    .sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
+  $("eventos-vazio").hidden = eventos.length > 0;
+  $("lista-eventos").innerHTML = eventos.map(evento => `<li>
+    <img class="foto-evento" src="${esc(fotoDaUnidade(evento.unidade))}" alt="">
+    <div class="info"><div class="titulo">📅 ${esc(evento.titulo)}
+      ${evento.exemplo ? '<span class="etiqueta">EXEMPLO</span>' : ""}</div>
+    <div class="detalhe">${dataBR(evento.data)} às ${esc(evento.hora)} · ${esc(evento.unidade)}
+      ${evento.endereco ? "<br>" + esc(evento.endereco) : ""}</div></div>
+    <div class="item-acoes">
+      <button type="button" data-evento="${evento.id}">Detalhes</button>
+      ${ehPastoral() ? `<button type="button" class="perigo" data-excluir-evento="${evento.id}">Excluir</button>` : ""}
+    </div></li>`).join("");
+}
+$("form-evento").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const igreja = igrejaAtual();
+  estado.eventos = estado.eventos || [];
+  const evento = { id: uid(), igrejaId: igreja.id, titulo: $("evento-titulo").value.trim(),
+    data: $("evento-data").value, hora: $("evento-hora").value || "19:00",
+    unidade: $("evento-unidade").value,
+    endereco: $("evento-endereco").value.trim()
+      || ((igreja.unidadesInfo || {})[$("evento-unidade").value] || {}).endereco || "",
+    descricao: $("evento-descricao").value.trim(), exemplo: false };
+  estado.eventos.push(evento);
+  notificarTodos("Novo evento: " + evento.titulo,
+    dataBR(evento.data) + " às " + evento.hora + " · " + evento.unidade);
+  ev.target.reset(); $("evento-hora").value = "19:00";
+  salvar(); desenharComunidade(); recado("Evento publicado!");
+});
+$("lista-eventos").addEventListener("click", ev => {
+  const detalhes = ev.target.closest("button[data-evento]");
+  const excluir = ev.target.closest("button[data-excluir-evento]");
+  if (detalhes) {
+    const evento = estado.eventos.find(e => e.id === detalhes.dataset.evento); if (!evento) return;
+    $("evento-detalhe").innerHTML = `<article class="bloco destaque-encontro">
+      <img class="foto-congregacao" src="${esc(fotoDaUnidade(evento.unidade))}"
+        alt="Foto da congregação ${esc(evento.unidade)}">
+      <h3>${esc(evento.titulo)}</h3>
+      <p>${dataBR(evento.data)} às ${esc(evento.hora)} · ${esc(evento.unidade)}
+        ${evento.endereco ? "<br>" + esc(evento.endereco) : ""}
+        ${evento.descricao ? "<br>" + esc(evento.descricao) : ""}</p>
+      ${botoesRota(evento.endereco)}
+      <div class="acoes"><button type="button" class="botao claro" id="fechar-evento-detalhe">Fechar</button></div>
+    </article>`;
+    $("fechar-evento-detalhe").addEventListener("click", () => { $("evento-detalhe").innerHTML = ""; });
+    $("evento-detalhe").scrollIntoView({ behavior: "smooth", block: "start" });
+  } else if (excluir && confirm("Excluir este evento?")) {
+    estado.eventos = estado.eventos.filter(e => e.id !== excluir.dataset.excluirEvento);
+    salvar(); desenharComunidade(); recado("Evento excluído.");
+  }
+});
+
+/* oração */
+document.querySelectorAll("[data-visibilidade]").forEach(botao =>
+  botao.addEventListener("click", () => {
+    document.querySelectorAll("[data-visibilidade]").forEach(b =>
+      b.classList.toggle("ativa", b === botao));
+    $("oracao-visibilidade").value = botao.dataset.visibilidade;
+  }));
+function desenharOracoes() {
+  const usuario = usuarioAtual();
+  const pedidos = daIgreja(estado.pedidos)
+    .filter(p => p.visibilidade !== "particular" || p.autorId === usuario.id || ehPastoral())
+    .slice().sort((a, b) => b.data.localeCompare(a.data));
+  $("oracoes-vazio").hidden = pedidos.length > 0;
+  $("lista-oracoes").innerHTML = pedidos.map(pedido => {
+    const orando = (pedido.orando || []).includes(usuario.id);
+    return `<article class="bloco postagem">
+      <div class="titulo">${esc(pedido.nome)}
+        ${pedido.visibilidade === "particular" ? '<span class="etiqueta papel">Particular</span>' : ""}
+        ${pedido.exemplo ? '<span class="etiqueta">EXEMPLO</span>' : ""}</div>
+      <div class="detalhe">${dataBR(pedido.data)}</div>
+      <p>${esc(pedido.texto)}</p>
+      <div class="item-acoes" style="justify-content:flex-start">
+        <button type="button" data-orando="${pedido.id}">${orando ? "🙏 Estou orando" : "🙏 Orar por este pedido"}
+          · ${(pedido.orando || []).length}</button>
+        ${pedido.autorId === usuario.id || ehPastoral()
+          ? `<button type="button" class="perigo" data-excluir-pedido="${pedido.id}">Excluir</button>` : ""}
+      </div></article>`;
+  }).join("");
 }
 $("form-oracao").addEventListener("submit", ev => {
   ev.preventDefault();
   const usuario = usuarioAtual(), igreja = igrejaAtual();
   estado.pedidos = estado.pedidos || [];
-  estado.pedidos.push({ id: uid(), igrejaId: igreja.id, nome: usuario.nome,
-    texto: $("oracao-texto").value.trim(), data: hojeISO() });
-  ev.target.reset(); salvar();
-  recado("Pedido enviado. Estamos orando por você!");
+  estado.pedidos.push({ id: uid(), igrejaId: igreja.id, autorId: usuario.id,
+    nome: usuario.nome, texto: $("oracao-texto").value.trim(), data: hojeISO(),
+    visibilidade: $("oracao-visibilidade").value, orando: [], exemplo: false });
+  ev.target.reset();
+  document.querySelectorAll("[data-visibilidade]").forEach(b =>
+    b.classList.toggle("ativa", b.dataset.visibilidade === "publica"));
+  $("oracao-visibilidade").value = "publica";
+  salvar(); desenharOracoes();
+  recado("Pedido enviado. Estamos orando por você! 🙏");
 });
+$("lista-oracoes").addEventListener("click", ev => {
+  const usuario = usuarioAtual();
+  const orando = ev.target.closest("button[data-orando]");
+  const excluir = ev.target.closest("button[data-excluir-pedido]");
+  if (orando) {
+    const pedido = estado.pedidos.find(p => p.id === orando.dataset.orando); if (!pedido) return;
+    pedido.orando = pedido.orando || [];
+    pedido.orando = pedido.orando.includes(usuario.id)
+      ? pedido.orando.filter(id => id !== usuario.id) : [...pedido.orando, usuario.id];
+    salvar(); desenharOracoes();
+  } else if (excluir && confirm("Excluir este pedido de oração?")) {
+    estado.pedidos = estado.pedidos.filter(p => p.id !== excluir.dataset.excluirPedido);
+    salvar(); desenharOracoes(); recado("Pedido excluído.");
+  }
+});
+
+/* devocional, podcast e Pix */
+function desenharDevocionalPodcastPix() {
+  const igreja = igrejaAtual();
+  $("devocional-data").textContent = igreja.devocional.data
+    ? dataBR(igreja.devocional.data) : "";
+  $("devocional-titulo").textContent = igreja.devocional.titulo || "Devocional do dia";
+  $("devocional-versiculo").textContent = igreja.devocional.versiculo || "";
+  $("devocional-texto").textContent = igreja.devocional.texto
+    || "A área Pastoral ainda não colocou o devocional de hoje.";
+  $("podcast-titulo").textContent = igreja.podcast.titulo || "Episódio da semana";
+  $("podcast-descricao").textContent = igreja.podcast.descricao || "";
+  const audio = $("podcast-audio");
+  if (igreja.podcast.audioUrl) {
+    if (audio.getAttribute("src") !== igreja.podcast.audioUrl) audio.src = igreja.podcast.audioUrl;
+    audio.hidden = false; $("podcast-sem-audio").hidden = true;
+  } else {
+    audio.removeAttribute("src"); audio.hidden = true; $("podcast-sem-audio").hidden = false;
+  }
+  $("pix-chave").textContent = igreja.pix.chave || "—";
+  $("pix-nome").textContent = igreja.pix.nome || "";
+  $("pix-banco").textContent = igreja.pix.banco || "";
+  $("pix-vazio").hidden = !!igreja.pix.chave;
+  $("botao-copiar-pix").disabled = !igreja.pix.chave;
+}
+$("botao-copiar-pix").addEventListener("click", async () => {
+  const chave = igrejaAtual().pix.chave; if (!chave) return;
+  try { await navigator.clipboard.writeText(chave); recado("Chave Pix copiada! Deus abençoe."); }
+  catch (_) { recado("Copie a chave Pix: " + chave); }
+});
+
+/* ficha de membro */
+function desenharFicha() {
+  const usuario = usuarioAtual(), igreja = igrejaAtual(), ficha = usuario.ficha || {};
+  $("ficha-nome").value = usuario.nome || "";
+  $("ficha-nascimento").value = ficha.nascimento || "";
+  $("ficha-telefone").value = ficha.telefone || "";
+  $("ficha-email").value = usuario.email || "";
+  $("ficha-endereco").value = ficha.endereco || "";
+  $("ficha-congregacao").innerHTML = igreja.unidades.map(u => `<option>${esc(u)}</option>`).join("");
+  $("ficha-congregacao").value = ficha.congregacao || igreja.unidades[0];
+  $("ficha-batismo").value = ficha.batismo || "";
+  $("ficha-cargo").value = ficha.cargo || "";
+  $("ficha-ministerio").value = ficha.ministerio || "";
+  $("ficha-estado-civil").value = ficha.estadoCivil || "";
+  $("ficha-como-conheceu").value = ficha.comoConheceu || "";
+}
+$("form-ficha").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const usuario = usuarioAtual();
+  usuario.nome = $("ficha-nome").value.trim() || usuario.nome;
+  usuario.ficha = {
+    nascimento: $("ficha-nascimento").value, telefone: $("ficha-telefone").value.trim(),
+    endereco: $("ficha-endereco").value.trim(), congregacao: $("ficha-congregacao").value,
+    batismo: $("ficha-batismo").value, cargo: $("ficha-cargo").value.trim(),
+    ministerio: $("ficha-ministerio").value.trim(), estadoCivil: $("ficha-estado-civil").value,
+    comoConheceu: $("ficha-como-conheceu").value.trim()
+  };
+  salvar(); atualizarTudo(); recado("Ficha salva. Obrigado!");
+});
+
+/* busca interna */
+function itensDeBusca() {
+  const igreja = igrejaAtual();
+  const itens = [
+    { titulo: "Início", texto: "próximo culto aniversário aviso", tela: "inicio" },
+    { titulo: "Mural da comunidade", texto: "postagens curtidas comentários", tela: "mural" },
+    { titulo: "Avisos e notificações", texto: "avisos recados notificações", tela: "avisos" },
+    { titulo: "Eventos", texto: "eventos agenda", tela: "eventos" },
+    { titulo: "Pedidos de oração", texto: "oração orar pedido", tela: "oracao" },
+    { titulo: "Devocional diário", texto: igreja.devocional.titulo + " " + igreja.devocional.versiculo, tela: "devocional" },
+    { titulo: "Podcast da igreja", texto: igreja.podcast.titulo, tela: "podcast" },
+    { titulo: "Dízimo e oferta", texto: "pix ofertar dizimar", tela: "dizimo" },
+    { titulo: "Minha ficha", texto: "ficha cadastro aniversário telefone endereço", tela: "ficha" }
+  ];
+  daIgreja(estado.avisos).forEach(a =>
+    itens.push({ titulo: "Aviso: " + a.titulo, texto: a.texto, tela: "avisos" }));
+  daIgreja(estado.eventos).filter(e => e.data >= hojeISO()).forEach(e =>
+    itens.push({ titulo: "Evento: " + e.titulo, texto: e.descricao + " " + e.unidade, tela: "eventos" }));
+  daIgreja(estado.postagens).forEach(p =>
+    itens.push({ titulo: "Mural: " + p.nome, texto: p.texto, tela: "mural" }));
+  return itens;
+}
+$("busca-interna").addEventListener("input", () => {
+  const termo = $("busca-interna").value.trim();
+  const resultados = termo ? buscar(termo, itensDeBusca()).slice(0, 8) : [];
+  $("busca-resultados").innerHTML = resultados.map(item =>
+    `<li><button type="button" class="busca-item" data-busca-tela="${item.tela}">
+      <span class="titulo">${esc(item.titulo)}</span></button></li>`).join("")
+    || (termo ? `<li><span class="detalhe">Nada encontrado para “${esc(termo)}”.</span></li>` : "");
+});
+$("busca-resultados").addEventListener("click", ev => {
+  const botao = ev.target.closest("button[data-busca-tela]"); if (!botao) return;
+  $("busca-interna").value = ""; $("busca-resultados").innerHTML = "";
+  trocarTela(botao.dataset.buscaTela); atualizarTudo();
+});
+
 $("form-igreja").addEventListener("submit", ev => {
   ev.preventDefault();
   const igreja = igrejaAtual();
   igreja.nome = $("igreja-nome").value.trim();
   igreja.aviso = $("igreja-aviso").value.trim();
   igreja.horarios = $("igreja-horarios").value.trim();
+  const linhas = $("igreja-cultos").value.split("\n").map(l => l.trim()).filter(Boolean);
+  const cultos = [];
+  linhas.forEach(linha => {
+    const partes = linha.split("|").map(parte => parte.trim());
+    const dia = DIAS_SEMANA.findIndex(d => semAcento(d) === semAcento(partes[0] || ""));
+    if (dia < 0 || !partes[1]) return;
+    cultos.push({ nome: partes[4] || "Culto", diaSemana: dia, hora: partes[1],
+      unidade: partes[2] || igreja.unidades[0], endereco: partes[3] || "" });
+  });
+  if (cultos.length) igreja.cultos = cultos;
+  igreja.devocional = { data: hojeISO(), titulo: $("igreja-devocional-titulo").value.trim(),
+    versiculo: $("igreja-devocional-versiculo").value.trim(),
+    texto: $("igreja-devocional-texto").value.trim() };
+  const podcastNovo = $("igreja-podcast-titulo").value.trim();
+  if (podcastNovo && podcastNovo !== igreja.podcast.titulo) {
+    notificarTodos("Novo episódio do podcast", podcastNovo);
+  }
+  igreja.podcast = { data: hojeISO(), titulo: podcastNovo,
+    descricao: $("igreja-podcast-descricao").value.trim(),
+    audioUrl: $("igreja-podcast-audio").value.trim() };
+  igreja.pix = { chave: $("igreja-pix-chave").value.trim(),
+    nome: $("igreja-pix-nome").value.trim(), banco: $("igreja-pix-banco").value.trim() };
   salvar(); atualizarTudo(); recado("Dados da igreja salvos.");
+});
+$("lista-unidades").addEventListener("change", ev => {
+  const igreja = igrejaAtual();
+  const campoEndereco = ev.target.closest("input[data-unidade-endereco]");
+  const campoFoto = ev.target.closest("input[data-unidade-foto]");
+  if (campoEndereco) {
+    const unidade = campoEndereco.dataset.unidadeEndereco;
+    igreja.unidadesInfo[unidade] = igreja.unidadesInfo[unidade] || {};
+    igreja.unidadesInfo[unidade].endereco = campoEndereco.value.trim();
+    salvar(); recado("Endereço de " + unidade + " salvo.");
+  }
+  if (campoFoto && campoFoto.value.trim()) {
+    const unidade = campoFoto.dataset.unidadeFoto;
+    igreja.unidadesInfo[unidade] = igreja.unidadesInfo[unidade] || {};
+    igreja.unidadesInfo[unidade].foto = campoFoto.value.trim();
+    salvar(); recado("Foto de " + unidade + " salva.");
+  }
+});
+$("botao-exportar-fichas").addEventListener("click", () => {
+  const igreja = igrejaAtual();
+  const linhas = [["Nome", "E-mail", "Login", "Nascimento", "Telefone", "Endereço",
+    "Congregação", "Batismo", "Cargo", "Ministério", "Estado civil", "Como conheceu"]];
+  estado.usuarios.filter(u => u.igrejaId === igreja.id && u.tipo !== "financeiro")
+    .forEach(u => { const f = u.ficha || {};
+      linhas.push([u.nome, u.email, TIPOS[u.tipo], f.nascimento ? dataBR(f.nascimento) : "",
+        f.telefone || "", f.endereco || "", f.congregacao || "", f.batismo || "",
+        f.cargo || "", f.ministerio || "", f.estadoCivil || "", f.comoConheceu || ""]); });
+  const blob = new Blob(["\ufeff" + linhas.map(l => l.map(escaparCSV).join(";")).join("\r\n")],
+    { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "sinodo-fichas-membros.csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  recado("Fichas exportadas.");
 });
 /* planos: no teste, assinar só simula a ativação, sem cobrança real */
 document.querySelectorAll("[data-plano]").forEach(botao => botao.addEventListener("click", () => {
@@ -581,7 +1334,7 @@ $("form-usuario").addEventListener("submit", ev => {
   }
   const tipo = $("usuario-tipo").value;
   estado.usuarios.push({ id: uid(), igrejaId: igreja.id, nome: $("usuario-nome").value.trim(),
-    email, senha: $("usuario-senha").value, tipo,
+    email, senha: $("usuario-senha").value, tipo, ficha: {},
     papel: tipo === "financeiro" ? $("usuario-papel").value : null });
   $("usuario-erro").hidden = true; ev.target.reset(); salvar(); atualizarTudo();
   recado("Pessoa autorizada. Entregue o e-mail e a senha inicial a ela.");

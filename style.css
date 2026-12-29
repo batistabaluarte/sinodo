@@ -124,3 +124,34 @@ th:first-child,td:first-child{text-align:left}
 textarea{font:inherit;width:100%;padding:.7rem .8rem;border:1px solid #c9c2ae;border-radius:10px;background:#fff;margin-top:.3rem;resize:vertical}
 @media (max-width:640px){.tipos-login{grid-template-columns:1fr}}
 @media (max-width:640px){ th,td{padding:.5rem .3rem;font-size:.86rem} }
+
+/* Comunidade (membro e Pastoral) */
+.badge{display:inline-block;background:var(--vermelho);color:#fff;border-radius:999px;
+  min-width:20px;padding:.02rem .35rem;font-size:.72rem;font-weight:900;text-align:center}
+.busca-global{max-width:980px;margin:.7rem auto 0;padding:0 1rem}
+.busca-global input{margin:0;border-radius:999px;padding:.75rem 1.1rem}
+.busca-resultados li{padding:.35rem .6rem}
+.busca-item{border:0;background:none;width:100%;text-align:left;padding:.45rem .4rem;font-weight:700;color:var(--azul)}
+.aniversario-destaque{color:#7a5c00;background:linear-gradient(90deg,#fff4d6,#ffe9a8);
+  border-radius:14px;padding:.8rem 1rem;border:2px solid var(--dourado)}
+.bloco.aniversario{border:2px solid var(--dourado);background:#fffaf0}
+.destaque-encontro{padding:0;overflow:hidden}
+.destaque-encontro>*:not(img){margin-left:1.1rem;margin-right:1.1rem}
+.destaque-encontro .acoes{margin-bottom:1.1rem}
+.foto-congregacao{width:100%;aspect-ratio:16/7;object-fit:cover;display:block}
+.foto-evento{width:74px;height:56px;object-fit:cover;border-radius:10px;flex:none}
+.titulo-cartao{font-size:1.15rem!important}
+.comunidade-atalhos .cartao{display:flex;flex-direction:column;gap:.35rem}
+.comunidade-atalhos .botao{margin-top:auto}
+.postagem .titulo{font-weight:800;color:var(--azul)}
+.postagem .detalhe{color:var(--suave);font-size:.88rem}
+.etiqueta.cargo{background:var(--dourado);color:#241a02}
+.comentarios{margin:.6rem 0}
+.comentarios li{box-shadow:none;border:1px solid var(--borda);margin:.35rem 0}
+.devocional .versiculo{color:var(--dourado);font-weight:800;font-size:1.05rem}
+.linha-check{display:flex;align-items:center;gap:.55rem;font-weight:600}
+.linha-check input{width:auto;margin:0}
+.dois-opcoes{grid-template-columns:1fr 1fr!important}
+.rota .botao{text-align:center;text-decoration:none}
+a.botao{display:inline-block}
+@media (max-width:640px){.foto-evento{display:none}}
