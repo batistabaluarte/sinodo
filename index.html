@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SINODO — Caixa da Igreja</title>
+<meta name="description" content="SINODO: controle simples do caixa da igreja. Entradas, saídas, relatórios e acesso restrito para quem a igreja autorizar.">
+<meta name="theme-color" content="#12294d">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ======== TELA DE ACESSO (visitante só vê isto) ======== -->
+<section id="tela-acesso" class="acesso">
+  <div class="acesso-cartao">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 64 64" width="72" height="72"><circle cx="32" cy="32" r="30" fill="#12294d"/><circle cx="32" cy="32" r="29" fill="none" stroke="#c9a227" stroke-width="2"/><text x="32" y="43" text-anchor="middle" font-family="Georgia,serif" font-size="30" font-weight="bold" fill="#e8c766">S</text></svg>
+    </div>
+    <h1>SINODO</h1>
+    <p class="subtitulo">O caixa da igreja, simples e seguro.</p>
+    <p class="explicacao">Dízimos, ofertas e despesas organizados por mês, com relatório pronto para a liderança. Só quem a igreja autorizar vê o caixa.</p>
+    <p class="nota"><strong>Financeiro liberado na compra do SINODO.</strong> Administrativo e área do membro funcionam com plano mensal ou anual.</p>
+
+    <div class="abas-acesso" role="tablist">
+      <button id="aba-entrar" class="aba ativa" type="button">Entrar</button>
+      <button id="aba-criar" class="aba" type="button">Criar espaço da minha igreja</button>
+    </div>
+
+    <form id="form-entrar" autocomplete="on">
+      <p class="nota" style="text-align:left"><strong>Como você vai entrar?</strong></p>
+      <div class="tipos-login" role="radiogroup" aria-label="Tipo de login">
+        <button type="button" class="tipo-login ativa" data-tipo-login="financeiro">💰 Financeiro<small>Caixa da igreja</small></button>
+        <button type="button" class="tipo-login" data-tipo-login="administrativo">🗂️ Administrativo<small>Usuários e acessos</small></button>
+        <button type="button" class="tipo-login" data-tipo-login="membro">🙏 Membro<small>Área do membro</small></button>
+      </div>
+      <input type="hidden" id="entrar-tipo" value="financeiro">
+      <label>E-mail
+        <input id="entrar-email" type="email" required autocomplete="username" placeholder="voce@exemplo.com">
+      </label>
+      <label>Senha
+        <input id="entrar-senha" type="password" required autocomplete="current-password" placeholder="Sua senha">
+      </label>
+      <p id="entrar-erro" class="erro" hidden></p>
+      <button class="botao principal grande" type="submit">Entrar no SINODO</button>
+    </form>
+
+    <form id="form-criar" hidden autocomplete="on">
+      <label>Nome da igreja
+        <input id="criar-igreja" type="text" required placeholder="Ex.: Igreja Batista Central">
+      </label>
+      <label>Seu nome
+        <input id="criar-nome" type="text" required autocomplete="name" placeholder="Quem vai administrar">
+      </label>
+      <label>E-mail
+        <input id="criar-email" type="email" required autocomplete="username" placeholder="voce@exemplo.com">
+      </label>
+      <label>Crie uma senha
+        <input id="criar-senha" type="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo de 6 caracteres">
+      </label>
+      <p id="criar-erro" class="erro" hidden></p>
+      <button class="botao principal grande" type="submit">Criar o espaço da igreja</button>
+      <p class="nota">Você entra com login <strong>administrativo</strong> e depois autoriza as pessoas: login financeiro para o caixa (ver, lançar ou editar), administrativo para gerenciar e membro para a área do membro.</p>
+    </form>
+
+    <div class="demo">
+      <h2>Quer só conhecer?</h2>
+      <p>Entre na igreja de exemplo, com valores fictícios:</p>
+      <div class="demo-botoes">
+        <button type="button" class="botao claro" data-demo="financeiro">💰 Financeiro</button>
+        <button type="button" class="botao claro" data-demo="administrativo">🗂️ Administrativo</button>
+        <button type="button" class="botao claro" data-demo="membro">🙏 Membro</button>
+      </div>
+      <p class="nota">Exemplos: <strong>financeiro@exemplo.com</strong>, <strong>admin@exemplo.com</strong> e <strong>membro@exemplo.com</strong> · senha <strong>exemplo123</strong></p>
+    </div>
+    <p id="aviso-teste" class="aviso-teste" hidden>Versão de teste: os dados ficam guardados só neste aparelho. Não cadastre dados reais da sua igreja ainda.</p>
+  </div>
+</section>
+
+<!-- ======== APLICATIVO (só após entrar) ======== -->
+<div id="app" hidden>
+  <header class="topo">
+    <div class="topo-marca">
+      <svg viewBox="0 0 64 64" width="38" height="38" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#12294d"/><circle cx="32" cy="32" r="29" fill="none" stroke="#c9a227" stroke-width="2"/><text x="32" y="43" text-anchor="middle" font-family="Georgia,serif" font-size="30" font-weight="bold" fill="#e8c766">S</text></svg>
+      <div>
+        <strong>SINODO</strong>
+        <span id="topo-igreja"></span>
+      </div>
+    </div>
+    <div class="topo-usuario">
+      <span id="topo-nome"></span>
+      <button id="botao-sair" class="botao claro pequeno" type="button">Sair</button>
+    </div>
+  </header>
+
+  <p id="faixa-teste" class="faixa-teste" hidden>Versão de teste — dados só neste aparelho, valores de exemplo são fictícios.</p>
+
+  <nav class="menu" aria-label="Áreas do SINODO">
+    <button type="button" data-tela="painel" class="ativo" data-area="financeiro">Painel</button>
+    <button type="button" data-tela="lancamentos" data-area="financeiro">Lançamentos</button>
+    <button type="button" data-tela="relatorio" data-area="financeiro">Relatório</button>
+    <button type="button" data-tela="acesso" id="menu-acesso" data-area="administrativo">Usuários e acessos</button>
+    <button type="button" data-tela="membro" data-area="membro">Área do membro</button>
+  </nav>
+
+  <section id="tela-planos" class="tela" hidden style="max-width:980px;margin:0 auto;padding:1rem">
+    <div class="bloco" style="text-align:center">
+      <div style="font-size:2.4rem" aria-hidden="true">🔒</div>
+      <h2 id="planos-titulo">Este acesso faz parte do plano SINODO</h2>
+      <p class="nota" id="planos-texto">O financeiro já está liberado na compra do aplicativo. O login administrativo e a área do membro funcionam com plano mensal ou anual.</p>
+      <div class="cartoes" style="grid-template-columns:repeat(2,1fr);text-align:left">
+        <article class="cartao"><span>Plano mensal</span><strong>Mensal</strong>
+          <p class="nota">Administrativo completo e área do membro, mês a mês, sem fidelidade.</p>
+          <button type="button" class="botao principal" data-plano="mensal">Assinar mensal</button></article>
+        <article class="cartao"><span>Plano anual</span><strong>Anual</strong>
+          <p class="nota">Administrativo completo e área do membro o ano inteiro, com o melhor custo.</p>
+          <button type="button" class="botao dourado" data-plano="anual">Assinar anual</button></article>
+      </div>
+      <p class="nota" id="planos-nota">Versão de teste: nenhum pagamento real é cobrado. Tocar em assinar só simula a ativação do plano neste aparelho.</p>
+    </div>
+  </section>
+
+  <main id="conteudo-app">
+    <!-- PAINEL -->
+    <section id="tela-painel" class="tela">
+      <div class="linha-titulo">
+        <h2>Painel do mês</h2>
+        <label class="mes">Mês <input id="painel-mes" type="month"></label>
+      </div>
+      <div class="cartoes">
+        <article class="cartao entrada"><span>Entradas</span><strong id="total-entradas">R$ 0,00</strong></article>
+        <article class="cartao saida"><span>Saídas</span><strong id="total-saidas">R$ 0,00</strong></article>
+        <article class="cartao saldo"><span>Saldo do mês</span><strong id="total-saldo">R$ 0,00</strong><small id="saldo-acumulado"></small></article>
+      </div>
+      <div id="acoes-lancar" class="acoes">
+        <button id="botao-nova-entrada" class="botao principal" type="button">+ Nova entrada</button>
+        <button id="botao-nova-saida" class="botao dourado" type="button">− Nova saída</button>
+      </div>
+      <p id="aviso-so-ver" class="nota" hidden>Seu acesso é só para ver. Para lançar, peça ao administrador da igreja para mudar seu papel.</p>
+
+      <article class="bloco">
+        <h3>Por congregação ou unidade</h3>
+        <div class="tabela-rolavel"><table>
+          <thead><tr><th>Unidade</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr></thead>
+          <tbody id="tabela-unidades"></tbody>
+        </table></div>
+      </article>
+
+      <article class="bloco">
+        <h3>Últimos meses</h3>
+        <div id="grafico" class="grafico" role="img" aria-label="Gráfico de entradas e saídas dos últimos meses"></div>
+        <p class="legenda"><span class="ponto verde"></span> Entradas &nbsp; <span class="ponto vermelho"></span> Saídas</p>
+      </article>
+    </section>
+
+    <!-- LANÇAMENTOS -->
+    <section id="tela-lancamentos" class="tela" hidden>
+      <div class="linha-titulo">
+        <h2>Lançamentos</h2>
+        <label class="mes">Mês <input id="lista-mes" type="month"></label>
+      </div>
+      <div class="filtros">
+        <input id="busca" type="search" placeholder="Buscar por categoria, observação, unidade...">
+        <select id="filtro-tipo" aria-label="Tipo">
+          <option value="">Entradas e saídas</option>
+          <option value="entrada">Só entradas</option>
+          <option value="saida">Só saídas</option>
+        </select>
+        <select id="filtro-unidade" aria-label="Unidade"><option value="">Todas as unidades</option></select>
+        <select id="filtro-categoria" aria-label="Categoria"><option value="">Todas as categorias</option></select>
+      </div>
+      <p id="lista-resumo" class="nota"></p>
+      <ul id="lista" class="lista"></ul>
+      <p id="lista-vazia" class="vazio" hidden>Nenhum lançamento encontrado neste mês com esses filtros.</p>
+    </section>
+
+    <!-- RELATÓRIO -->
+    <section id="tela-relatorio" class="tela" hidden>
+      <div class="linha-titulo">
+        <h2>Relatório do mês</h2>
+        <label class="mes">Mês <input id="relatorio-mes" type="month"></label>
+      </div>
+      <div id="relatorio-conteudo"></div>
+      <div class="acoes">
+        <button id="botao-pdf" class="botao principal" type="button">Exportar PDF</button>
+        <button id="botao-csv" class="botao dourado" type="button">Exportar planilha (CSV)</button>
+      </div>
+      <p class="nota">O PDF abre a janela de imprimir ou salvar. A planilha abre no Excel, Google Planilhas ou similar, com todos os lançamentos do mês.</p>
+    </section>
+
+    <!-- ACESSO -->
+    <section id="tela-acesso-usuarios" class="tela" hidden>
+      <h2>Usuários e acessos</h2>
+      <p class="nota">Três tipos de login, bem separados: <strong>financeiro</strong> vê e lança o caixa conforme o papel (ver, lançar ou editar); <strong>administrativo</strong> gerencia a igreja, usuários e acessos, sem ver o caixa; <strong>membro</strong> acessa só a área do membro.</p>
+      <div class="bloco" id="bloco-plano">
+        <h3>Plano da igreja</h3>
+        <p id="plano-status" class="nota"></p>
+        <p class="nota">Financeiro: liberado na compra do SINODO. Administrativo e membro: plano mensal ou anual.</p>
+        <div class="acoes">
+          <button type="button" class="botao claro" data-plano="mensal">Plano mensal</button>
+          <button type="button" class="botao claro" data-plano="anual">Plano anual</button>
+          <button type="button" class="botao claro perigo" id="botao-cancelar-plano">Cancelar plano (teste)</button>
+        </div>
+      </div>
+      <ul id="lista-usuarios" class="lista"></ul>
+
+      <form id="form-usuario" class="bloco" hidden>
+        <h3>Autorizar outra pessoa</h3>
+        <label>Nome <input id="usuario-nome" required placeholder="Nome da pessoa"></label>
+        <label>E-mail <input id="usuario-email" type="email" required placeholder="pessoa@exemplo.com"></label>
+        <label>Senha inicial <input id="usuario-senha" type="text" required minlength="6" placeholder="Entregue esta senha à pessoa"></label>
+        <label>Tipo de login
+          <select id="usuario-tipo">
+            <option value="financeiro" selected>Financeiro (caixa)</option>
+            <option value="administrativo">Administrativo (gerencia a igreja)</option>
+            <option value="membro">Membro (área do membro)</option>
+          </select>
+        </label>
+        <label id="campo-papel">Papel no financeiro
+          <select id="usuario-papel">
+            <option value="ver">Ver (só consulta)</option>
+            <option value="lancar" selected>Lançar e ver</option>
+            <option value="editar">Editar e excluir</option>
+          </select>
+        </label>
+        <p id="usuario-erro" class="erro" hidden></p>
+        <button class="botao principal" type="submit">Autorizar pessoa</button>
+      </form>
+
+      <div class="bloco" id="bloco-unidades" hidden>
+        <h3>Congregações ou unidades</h3>
+        <ul id="lista-unidades" class="lista simples"></ul>
+        <form id="form-unidade" class="linha-form">
+          <input id="unidade-nome" required placeholder="Ex.: Sede, Filial, Missões">
+          <button class="botao dourado" type="submit">Adicionar unidade</button>
+        </form>
+      </div>
+
+      <form id="form-igreja" class="bloco" hidden>
+        <h3>Dados da igreja e área do membro</h3>
+        <label>Nome da igreja <input id="igreja-nome" required></label>
+        <label>Aviso para os membros <textarea id="igreja-aviso" rows="3"></textarea></label>
+        <label>Cultos e encontros <textarea id="igreja-horarios" rows="3" placeholder="Ex.: Domingo 19h · Quarta 20h"></textarea></label>
+        <button class="botao principal" type="submit">Salvar dados da igreja</button>
+      </form>
+
+      <div class="bloco" id="bloco-pedidos" hidden>
+        <h3>Pedidos de oração dos membros</h3>
+        <ul id="lista-pedidos" class="lista"></ul>
+        <p id="pedidos-vazio" class="nota">Nenhum pedido recebido ainda.</p>
+      </div>
+
+      <div class="bloco">
+        <h3>Exemplos</h3>
+        <p class="nota">Valores fictícios, marcados como EXEMPLO, só para conhecer o SINODO.</p>
+        <div class="acoes">
+          <button id="botao-carregar-exemplos" class="botao claro" type="button">Carregar exemplos</button>
+          <button id="botao-remover-exemplos" class="botao claro perigo" type="button">Remover exemplos</button>
+        </div>
+      </div>
+    </section>
+    <!-- ÁREA DO MEMBRO -->
+    <section id="tela-membro" class="tela" hidden>
+      <h2 id="membro-saudacao">Área do membro</h2>
+      <div class="bloco">
+        <h3>Aviso da igreja</h3>
+        <p id="membro-aviso"></p>
+      </div>
+      <div class="bloco">
+        <h3>Cultos e encontros</h3>
+        <p id="membro-horarios" style="white-space:pre-line"></p>
+      </div>
+      <form id="form-oracao" class="bloco">
+        <h3>Pedido de oração</h3>
+        <label>Seu pedido
+          <textarea id="oracao-texto" rows="4" required placeholder="Escreva seu pedido. Só a administração da igreja vê."></textarea>
+        </label>
+        <button class="botao principal" type="submit">Enviar pedido de oração</button>
+      </form>
+      <p class="nota">Nesta área você não vê o caixa nem a administração da igreja. É o seu espaço de membro.</p>
+    </section>
+  </main>
+  <footer class="rodape">SINODO · Caixa da igreja com acesso restrito</footer>
+</div>
+
+<!-- ======== FORMULÁRIO DE LANÇAMENTO ======== -->
+<div id="modal-lancamento" class="modal-fundo" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+    <h2 id="modal-titulo">Nova entrada</h2>
+    <form id="form-lancamento">
+      <input type="hidden" id="lanc-id">
+      <input type="hidden" id="lanc-tipo">
+      <label>Categoria
+        <select id="lanc-categoria" required></select>
+      </label>
+      <div class="dois">
+        <label>Valor (R$)
+          <input id="lanc-valor" type="number" min="0.01" step="0.01" inputmode="decimal" required placeholder="0,00">
+        </label>
+        <label>Data
+          <input id="lanc-data" type="date" required>
+        </label>
+      </div>
+      <div class="dois">
+        <label>Congregação ou unidade
+          <select id="lanc-unidade" required></select>
+        </label>
+        <label>Forma
+          <select id="lanc-forma">
+            <option value="Dinheiro">Dinheiro</option>
+            <option value="Pix">Pix</option>
+            <option value="Cartão">Cartão</option>
+            <option value="Transferência">Transferência</option>
+            <option value="Boleto">Boleto</option>
+          </select>
+        </label>
+      </div>
+      <label id="campo-nome" hidden>Nome de quem ofertou (opcional, só nesta área)
+        <input id="lanc-nome" type="text" placeholder="Só quem tem acesso ao caixa vê">
+      </label>
+      <label>Observação
+        <input id="lanc-obs" type="text" placeholder="Ex.: culto de domingo à noite">
+      </label>
+      <label>Comprovante em foto (opcional)
+        <input id="lanc-comprovante" type="file" accept="image/*">
+      </label>
+      <img id="lanc-previa" class="previa" alt="Prévia do comprovante" hidden>
+      <p id="lanc-erro" class="erro" hidden></p>
+      <div class="acoes">
+        <button class="botao principal" type="submit">Salvar lançamento</button>
+        <button class="botao claro" type="button" id="botao-cancelar-lancamento">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ======== COMPROVANTE ======== -->
+<div id="modal-comprovante" class="modal-fundo" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h2>Comprovante</h2>
+    <img id="comprovante-img" class="comprovante-grande" alt="Foto do comprovante">
+    <button class="botao principal" type="button" id="botao-fechar-comprovante">Fechar</button>
+  </div>
+</div>
+
+<div id="recado" class="recado" hidden></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
