@@ -72,12 +72,41 @@
       <h2 id="aviso-desenvolvedor-titulo">Antes de falar com o desenvolvedor</h2>
       <p>Se o acesso não abrir, pode ser uma indisponibilidade temporária ou instabilidade de rede. Fale primeiro com a liderança da sua igreja.</p>
       <p>Ao continuar, a situação será verificada com cuidado e a liderança da igreja será informada.</p>
-      <p id="contato-desenvolvedor-nota" class="nota" hidden></p>
       <div class="acoes">
         <button class="botao principal" type="button" id="confirmar-desenvolvedor">Entendi, falar com o desenvolvedor</button>
         <button class="botao claro" type="button" id="cancelar-desenvolvedor">Voltar</button>
       </div>
     </div>
+
+    <form id="form-contato-desenvolvedor" class="aviso-desenvolvedor" hidden>
+      <h2>Falar com o desenvolvedor</h2>
+      <p class="nota">Preencha o pedido de contato pelo formulário do aplicativo.
+        Desenvolvedor: Angel, K. recebe a notificação do seu pedido.</p>
+      <label>Nome
+        <input id="contato-nome" type="text" required autocomplete="name" placeholder="Seu nome">
+      </label>
+      <label>Telefone
+        <input id="contato-telefone" type="tel" required autocomplete="tel" placeholder="(31) 90000-0000">
+      </label>
+      <label>E-mail
+        <input id="contato-email" type="email" required autocomplete="email" placeholder="voce@exemplo.com">
+      </label>
+      <label>Igreja
+        <input id="contato-igreja" type="text" required placeholder="Nome da sua igreja">
+      </label>
+      <label>Cargo na igreja
+        <input id="contato-cargo" type="text" required placeholder="Ex.: pastor, tesoureiro, secretário, membro">
+      </label>
+      <label>Motivo ou mensagem
+        <textarea id="contato-mensagem" required rows="5" placeholder="Escreva o motivo do contato"></textarea>
+      </label>
+      <p id="contato-desenvolvedor-erro" class="erro" role="alert" hidden></p>
+      <p id="contato-desenvolvedor-sucesso" class="nota" role="status" hidden></p>
+      <div class="acoes">
+        <button class="botao principal" type="submit" id="enviar-contato-desenvolvedor">Enviar pedido de contato</button>
+        <button class="botao claro" type="button" id="voltar-contato-desenvolvedor">Voltar</button>
+      </div>
+    </form>
 
     <form id="form-criar" hidden autocomplete="on">
       <label>Nome da igreja
@@ -92,10 +121,25 @@
       <label>Crie uma senha
         <input id="criar-senha" type="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo de 6 caracteres">
       </label>
+      <div class="bloco solicitacao-teste">
+        <label class="opcao-check">
+          <input id="criar-solicitar-teste" type="checkbox">
+          <span><strong>Solicitar 7 dias de teste</strong><br>
+          A solicitação aparece para Desenvolvedor: Angel, K. aprovar, recusar
+          ou ajustar os dias e as áreas liberadas.</span>
+        </label>
+        <p class="nota">Áreas que a sua igreja quer conhecer no teste:</p>
+        <div class="areas-check">
+          <label><input type="checkbox" name="criar-teste-area" value="financeiro" checked> Suporte</label>
+          <label><input type="checkbox" name="criar-teste-area" value="administrativo" checked> Pastoral</label>
+          <label><input type="checkbox" name="criar-teste-area" value="membro" checked> Membro</label>
+        </div>
+      </div>
       <p id="criar-erro" class="erro" hidden></p>
       <button class="botao principal grande" type="submit">Criar o espaço da igreja</button>
       <p class="nota">Você cria o espaço com login <strong>Pastoral</strong>. O acesso é liberado
-        por Desenvolvedor: Angel, K.:
+        por Desenvolvedor: Angel, K., inclusive ao aprovar a solicitação
+        de 7 dias:
         no <strong>Plano simples</strong> entra só o Suporte;
         no <strong>Plano completo</strong> entram Suporte,
         Pastoral e Membro. No Plano completo, a Pastoral autoriza as pessoas:
@@ -122,7 +166,6 @@
         para abrir a igreja de exemplo.</p>
       <button class="botao claro" type="button" data-falar-desenvolvedor>Falar com o desenvolvedor</button>
     </div>
-    <p id="aviso-teste" class="aviso-teste" hidden>Versão de teste: os dados ficam guardados só neste aparelho. Não cadastre dados reais da sua igreja ainda.</p>
     <div class="area-dono-entrada">
       <button class="botao claro pequeno" type="button" id="botao-area-dono">Desenvolvedor: Angel, K.</button>
       <form id="form-dono-senha" hidden>
@@ -159,7 +202,9 @@
     <p class="nota">O pagamento é o <strong>plano da igreja</strong>, não por pessoa.
       <strong>Plano simples</strong> em dia: só o Suporte entra.
       <strong>Plano completo</strong> em dia: Suporte, Pastoral e Membro entram.
-      Igreja vencida ou bloqueada: ninguém daquela igreja entra, sem afetar as outras.</p>
+      <strong>Teste de 7 dias</strong>: Plano completo liberado nas três áreas
+      durante o teste. Igreja vencida ou bloqueada: ninguém daquela igreja
+      entra, sem afetar as outras.</p>
     <div class="planos" aria-label="Planos do SINODO">
       <article class="plano-cartao">
         <h2>Plano simples</h2>
@@ -177,9 +222,25 @@
 
     <div class="cartoes dono-resumo">
       <article class="cartao"><span>Igrejas</span><strong id="dono-total-igrejas">0</strong></article>
-      <article class="cartao entrada"><span>Em dia / vencendo</span><strong id="dono-total-em-dia">0</strong></article>
+      <article class="cartao entrada"><span>Em dia / teste</span><strong id="dono-total-em-dia">0</strong></article>
       <article class="cartao saida"><span>Atrasadas / bloqueadas</span><strong id="dono-total-bloqueadas">0</strong></article>
     </div>
+
+    <section id="dono-contatos-bloco" class="bloco" hidden>
+      <h3 id="dono-contatos-titulo">Pedidos de contato</h3>
+      <p id="dono-contatos-notificacao" class="nota" role="status"></p>
+      <p class="nota">Quem pediu contato pelo formulário aparece aqui, com
+        notificação de novo pedido. Marque como visto ou atendido.</p>
+      <ul id="lista-dono-contatos" class="lista"></ul>
+    </section>
+
+    <section id="dono-solicitacoes-bloco" class="bloco" hidden>
+      <h3 id="dono-solicitacoes-titulo">Solicitações de 7 dias</h3>
+      <p class="nota">Igrejas que fizeram o próprio cadastro e solicitaram
+        7 dias. Aprove, recuse ou ajuste os dias e as áreas liberadas
+        antes de aprovar. Bônus de 30 dias, por exemplo, é só trocar os dias.</p>
+      <ul id="lista-dono-solicitacoes" class="lista"></ul>
+    </section>
 
     <form id="form-dono-igreja" class="bloco">
       <h3 id="dono-form-titulo">Cadastrar igreja</h3>
@@ -218,6 +279,27 @@
       </div>
       <p class="nota">Ao escolher o período e a data do pagamento, o vencimento é calculado
         (mensal: 1 mês; anual: 1 ano) e pode ser ajustado antes de salvar.</p>
+      <div id="dono-teste-bloco" class="bloco teste-dono" hidden>
+        <h4>Teste liberado por Desenvolvedor: Angel, K.</h4>
+        <p class="nota">Defina por quantos dias a igreja acessa e quais áreas
+          ficam liberadas: Suporte, Pastoral e Membro, todas ou só as escolhidas.</p>
+        <div class="dois">
+          <label>Dias liberados
+            <input id="dono-teste-dias" type="number" min="1" max="3650" step="1" value="7" inputmode="numeric">
+          </label>
+          <div class="acoes teste-atalhos">
+            <button class="botao claro" type="button" data-dono-teste-dias="7">7 dias</button>
+            <button class="botao claro" type="button" data-dono-teste-dias="30">Bônus de 30 dias</button>
+          </div>
+        </div>
+        <p class="nota">Áreas liberadas neste teste:</p>
+        <div class="areas-check">
+          <label><input type="checkbox" name="dono-teste-area" value="financeiro" checked> Suporte</label>
+          <label><input type="checkbox" name="dono-teste-area" value="administrativo" checked> Pastoral</label>
+          <label><input type="checkbox" name="dono-teste-area" value="membro" checked> Membro</label>
+        </div>
+        <p id="dono-teste-nota" class="nota"></p>
+      </div>
       <div id="dono-responsavel-bloco">
         <h4>Primeiro acesso da igreja (opcional)</h4>
         <p class="nota">Quem recebe o primeiro login da igreja. A senha inicial é entregue
@@ -239,6 +321,7 @@
       </div>
       <p id="dono-form-erro" class="erro" role="alert" hidden></p>
       <div class="acoes">
+        <button class="botao claro" type="button" id="dono-form-teste" aria-pressed="false">Teste de 7 dias</button>
         <button class="botao principal" type="submit" id="dono-form-salvar">Cadastrar igreja</button>
         <button class="botao claro" type="button" id="dono-form-cancelar" hidden>Cancelar</button>
       </div>
@@ -248,6 +331,7 @@
       <input id="dono-busca" type="search" placeholder="Buscar igreja pelo nome...">
       <select id="dono-filtro-situacao" aria-label="Situação do plano">
         <option value="">Todas as situações</option>
+        <option value="teste">Teste liberado</option>
         <option value="em dia">Em dia</option>
         <option value="vencendo">Vencendo</option>
         <option value="atrasado">Atrasado</option>

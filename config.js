@@ -3,9 +3,16 @@
    Para uso real, preencher com a URL do projeto e a chave pública
    (anon/publishable) depois de rodar migracao-sinodo.sql.
    Nunca colocar chave secreta aqui.
-   contatoDesenvolvedor: link de contato que Junio informar
-   (por exemplo, WhatsApp ou e-mail). Vazio = botão preparado,
-   sem fingir envio, até Junio passar o contato.
+   contatoDesenvolvedor: porta real dos pedidos de contato.
+   Em vez de mandar por e-mail, o pedido do formulário (nome,
+   telefone, e-mail, igreja, cargo na igreja e motivo ou mensagem)
+   fica guardado e aparece com notificação de novo pedido na área
+   Desenvolvedor: Angel, K., para marcar como visto ou atendido.
+   O e-mail do desenvolvedor não aparece para ninguém, nem neste
+   arquivo. Vazio = neste teste local o pedido fica guardado neste
+   aparelho e listado na área do desenvolvedor; na versão real, a
+   tabela de contatos da migração guarda o pedido no banco e a
+   área do desenvolvedor mostra a notificação.
    podcastArmazenamentoNuvem: porta preparada para o áudio do
    podcast na versão real (por exemplo, bucket de armazenamento
    do banco, com Pastoral enviando e membro ouvindo o publicado).

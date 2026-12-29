@@ -30,6 +30,8 @@ const PLANOS = {
     valores: { mensal: 65, anual: 700 } }
 };
 function tipoPlano(igreja) {
+  /* Teste de 7 dias libera o Plano completo nas três áreas. */
+  if (igreja && igreja.planoTeste) return "completo";
   /* Igrejas de antes dos dois planos (só mensal/anual) contam como completo. */
   if (igreja && PLANOS[igreja.planoTipo]) return igreja.planoTipo;
   return igreja && igreja.plano ? "completo" : null;
@@ -38,7 +40,32 @@ function valorPlano(tipo, periodo) {
   const plano = PLANOS[tipo];
   return plano && plano.valores[periodo] != null ? plano.valores[periodo] : null;
 }
+const AREAS_TESTE = ["financeiro", "administrativo", "membro"];
+function normalizarAreasTeste(areas) {
+  const lista = Array.isArray(areas) ? areas : [];
+  return AREAS_TESTE.filter(area => lista.includes(area));
+}
+function areasTeste(igreja) {
+  if (!igreja || !igreja.planoTeste) return [];
+  const areas = normalizarAreasTeste(igreja.planoTesteAreas);
+  return areas.length ? areas : AREAS_TESTE.slice();
+}
+function rotuloAreas(areas) {
+  const nomes = normalizarAreasTeste(areas).map(area => TIPOS[area]);
+  if (!nomes.length) return "nenhuma área";
+  if (nomes.length === 1) return nomes[0];
+  return nomes.slice(0, -1).join(", ") + " e " + nomes[nomes.length - 1];
+}
+function diasTeste(igreja) {
+  const dias = Number(igreja && igreja.planoTesteDias);
+  return Number.isInteger(dias) && dias > 0 ? dias : 7;
+}
 function rotuloPlano(igreja) {
+  if (igreja && igreja.planoTeste) {
+    const areas = areasTeste(igreja);
+    return "Teste de " + diasTeste(igreja) + " dias — "
+      + (areas.length === 3 ? "Plano completo" : rotuloAreas(areas));
+  }
   const tipo = tipoPlano(igreja);
   if (!tipo || !igreja.plano) return "Sem plano cadastrado";
   return PLANOS[tipo].rotulo + " " + igreja.plano;
@@ -126,22 +153,44 @@ function diasEntreISO(deISO, ateISO) {
   if (!a1 || !a2) return null;
   return Math.round((Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1)) / 86400000);
 }
-/* Situação do plano da igreja: em dia, vencendo (até 7 dias),
-   atrasado (sem plano ou vencido) ou bloqueado por Desenvolvedor: Angel, K.. */
+function somarDiasISO(dataISO, dias) {
+  const [ano, mes, dia] = String(dataISO || "").split("-").map(Number);
+  if (!ano || !mes || !dia) return "";
+  const data = new Date(Date.UTC(ano, mes - 1, dia + Number(dias || 0)));
+  return data.getUTCFullYear() + "-" + String(data.getUTCMonth() + 1).padStart(2, "0")
+    + "-" + String(data.getUTCDate()).padStart(2, "0");
+}
+function vencimentoTeste7Dias(inicioISO) { return somarDiasISO(inicioISO, 7); }
+function diasRestantesTeste(igreja, hoje) {
+  if (!igreja || !igreja.planoTeste || !igreja.planoAte) return null;
+  const ref = hoje || new Date().toISOString().slice(0, 10);
+  return diasEntreISO(ref, igreja.planoAte);
+}
+/* Situação do plano da igreja: teste de 7 dias, em dia, vencendo
+   (até 7 dias), atrasado (sem plano ou vencido) ou bloqueado por
+   Desenvolvedor: Angel, K.. Teste vencido volta a ser atrasado e a
+   entrada mostra só a mensagem discreta. */
 function situacaoPlano(igreja, hoje) {
   if (!igreja) return "atrasado";
   if (igreja.planoBloqueado) return "bloqueado";
   const ref = hoje || new Date().toISOString().slice(0, 10);
+  if (igreja.planoTeste) {
+    return igreja.planoAte && igreja.planoAte >= ref
+      ? "teste de " + diasTeste(igreja) + " dias" : "atrasado";
+  }
   if (!igreja.plano || !igreja.planoAte || igreja.planoAte < ref) return "atrasado";
   return diasEntreISO(ref, igreja.planoAte) <= 7 ? "vencendo" : "em dia";
 }
 function planoAtivo(igreja, hoje) {
   const situacao = situacaoPlano(igreja, hoje);
-  return situacao === "em dia" || situacao === "vencendo";
+  return situacao === "em dia" || situacao === "vencendo"
+    || situacao.startsWith("teste de ");
 }
 function acessoLiberado(usuario, igreja, hoje) {
   if (!usuario || !planoAtivo(igreja, hoje)) return false;
-  /* Plano simples em dia: só Suporte. Completo em dia: as três áreas. */
+  /* Teste liberado por Desenvolvedor: Angel, K.: só as áreas escolhidas.
+     Plano simples em dia: só Suporte. Completo em dia: as três áreas. */
+  if (igreja.planoTeste) return areasTeste(igreja).includes(usuario.tipo);
   return PLANOS[tipoPlano(igreja)].areas.includes(usuario.tipo);
 }
 /* Por que a pessoa não entrou: bloqueado, atrasado, plano-simples ou null. */
@@ -149,7 +198,9 @@ function motivoBloqueio(usuario, igreja, hoje) {
   const situacao = situacaoPlano(igreja, hoje);
   if (situacao === "bloqueado") return "bloqueado";
   if (!planoAtivo(igreja, hoje)) return "atrasado";
-  if (usuario && !acessoLiberado(usuario, igreja, hoje)) return "plano-simples";
+  if (usuario && !acessoLiberado(usuario, igreja, hoje)) {
+    return igreja.planoTeste ? "area-nao-liberada" : "plano-simples";
+  }
   return null;
 }
 /* Vencimento a partir do pagamento: mensal soma 1 mês, anual soma 1 ano,
@@ -173,12 +224,83 @@ function marcarPago(igreja, dados, hoje) {
   igreja.planoAte = dados.vencimento
     || vencimentoDoPlano(dados.plano, dados.pagamentoEm) || null;
   igreja.planoBloqueado = false;
+  /* Marcar pago converte o teste para Plano simples ou completo. */
+  igreja.planoTeste = false;
+  igreja.planoTesteInicio = null;
+  igreja.planoTesteDias = null;
+  igreja.planoTesteAreas = [];
+  if (igreja.solicitacaoTeste && igreja.solicitacaoTeste.status === "pendente") {
+    igreja.solicitacaoTeste = { ...igreja.solicitacaoTeste, status: "convertida" };
+  }
   return situacaoPlano(igreja, hoje);
+}
+function iniciarTeste(igreja, hoje, dias, areas, vencimento) {
+  const inicio = hoje || new Date().toISOString().slice(0, 10);
+  const totalDias = Number(dias);
+  const areasLiberadas = normalizarAreasTeste(areas);
+  if (!igreja || !Number.isInteger(totalDias) || totalDias < 1 || totalDias > 3650
+      || !areasLiberadas.length) return null;
+  igreja.planoTipo = "completo";
+  igreja.plano = null;
+  igreja.planoValor = null;
+  igreja.planoPagamentoEm = null;
+  igreja.planoTeste = true;
+  igreja.planoTesteInicio = inicio;
+  igreja.planoTesteDias = totalDias;
+  igreja.planoTesteAreas = areasLiberadas;
+  igreja.planoAte = vencimento || somarDiasISO(inicio, totalDias);
+  igreja.planoBloqueado = false;
+  return situacaoPlano(igreja, inicio);
+}
+function iniciarTeste7Dias(igreja, hoje, vencimento) {
+  return iniciarTeste(igreja, hoje, 7, AREAS_TESTE, vencimento);
+}
+function solicitarTeste7Dias(igreja, dados, hoje) {
+  if (!igreja) return null;
+  const areas = normalizarAreasTeste(dados && dados.areas);
+  igreja.solicitacaoTeste = {
+    status: "pendente", dias: 7,
+    areas: areas.length ? areas : AREAS_TESTE.slice(),
+    solicitadaEm: hoje || new Date().toISOString().slice(0, 10),
+    solicitanteNome: String((dados && dados.nome) || ""),
+    solicitanteEmail: String((dados && dados.email) || "")
+  };
+  return igreja.solicitacaoTeste;
+}
+function aprovarSolicitacaoTeste(igreja, hoje, dias, areas) {
+  if (!igreja || !igreja.solicitacaoTeste
+      || igreja.solicitacaoTeste.status !== "pendente") return null;
+  const situacao = iniciarTeste(igreja, hoje, dias, areas);
+  if (!situacao) return null;
+  igreja.solicitacaoTeste = { ...igreja.solicitacaoTeste, status: "aprovada",
+    dias: diasTeste(igreja), areas: areasTeste(igreja),
+    decididaEm: hoje || new Date().toISOString().slice(0, 10) };
+  return situacao;
+}
+function recusarSolicitacaoTeste(igreja, hoje) {
+  if (!igreja || !igreja.solicitacaoTeste
+      || igreja.solicitacaoTeste.status !== "pendente") return null;
+  igreja.solicitacaoTeste = { ...igreja.solicitacaoTeste, status: "recusada",
+    decididaEm: hoje || new Date().toISOString().slice(0, 10) };
+  return igreja.solicitacaoTeste.status;
 }
 function bloquearIgreja(igreja) { igreja.planoBloqueado = true; return "bloqueado"; }
 function liberarIgreja(igreja, hoje) {
   igreja.planoBloqueado = false;
   return situacaoPlano(igreja, hoje); // vencida continua atrasada
+}
+function normalizarContatoDesenvolvedor(dados, hoje) {
+  const nome = String((dados && dados.nome) || "").trim();
+  const telefone = String((dados && dados.telefone) || "").trim();
+  const email = String((dados && dados.email) || "").trim().toLowerCase();
+  const igreja = String((dados && dados.igreja) || "").trim();
+  const cargo = String((dados && dados.cargo) || "").trim();
+  const mensagem = String((dados && dados.mensagem) || "").trim();
+  if (!nome || !igreja || !cargo || !mensagem
+      || telefone.replace(/\D/g, "").length < 8
+      || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  return { nome, telefone, email, igreja, cargo, mensagem,
+    data: hoje || new Date().toISOString().slice(0, 10), status: "novo" };
 }
 function mesDe(dataISO) { return String(dataISO || "").slice(0, 7); }
 function doMes(lancamentos, mes) { return lancamentos.filter(l => mesDe(l.data) === mes); }
@@ -839,6 +961,10 @@ function camposFaltandoDocumento(modeloId, dados) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { pode, areaDoTipo, PLANOS, tipoPlano, valorPlano, rotuloPlano,
     planoAtivo, acessoLiberado, motivoBloqueio, situacaoPlano, diasEntreISO,
+    AREAS_TESTE, normalizarAreasTeste, areasTeste, rotuloAreas, diasTeste,
+    somarDiasISO, vencimentoTeste7Dias, diasRestantesTeste, iniciarTeste,
+    iniciarTeste7Dias, solicitarTeste7Dias, aprovarSolicitacaoTeste,
+    recusarSolicitacaoTeste, normalizarContatoDesenvolvedor,
     vencimentoDoPlano, marcarPago, bloquearIgreja, liberarIgreja,
     mesDe, doMes, somar, resumoMes, porCategoria, porUnidade,
     ultimosMeses, fmt, escaparCSV, gerarCSV, CATEGORIAS_ENTRADA, CATEGORIAS_SAIDA,
@@ -910,6 +1036,14 @@ function padroesIgreja(igreja) {
   if (igreja.planoTipo === undefined) igreja.planoTipo = tipoPlano(igreja);
   if (igreja.planoValor === undefined) igreja.planoValor = null;
   if (igreja.planoPagamentoEm === undefined) igreja.planoPagamentoEm = null;
+  igreja.planoTeste = !!igreja.planoTeste;
+  if (igreja.planoTesteInicio === undefined) igreja.planoTesteInicio = null;
+  if (igreja.planoTesteDias === undefined) igreja.planoTesteDias = igreja.planoTeste ? 7 : null;
+  igreja.planoTesteAreas = normalizarAreasTeste(igreja.planoTesteAreas);
+  if (igreja.planoTeste && !igreja.planoTesteAreas.length) {
+    igreja.planoTesteAreas = AREAS_TESTE.slice();
+  }
+  if (igreja.solicitacaoTeste === undefined) igreja.solicitacaoTeste = null;
   igreja.planoBloqueado = !!igreja.planoBloqueado;
   igreja.unidades = igreja.unidades && igreja.unidades.length ? igreja.unidades : ["Sede"];
   igreja.unidadesInfo = igreja.unidadesInfo || {};
@@ -1034,6 +1168,8 @@ function conteudoExemplo(estado) {
   ];
   estado.notificacoes = estado.notificacoes || [];
   estado.documentos = Array.isArray(estado.documentos) ? estado.documentos : [];
+  estado.contatosDesenvolvedor = Array.isArray(estado.contatosDesenvolvedor)
+    ? estado.contatosDesenvolvedor : [];
   estado.parabens = estado.parabens || [];
   estado.pedidos = estado.pedidos || [];
   if (!estado.pedidos.length) estado.pedidos = [
@@ -1090,7 +1226,7 @@ function estadoInicial() {
     lancamentos: exemplos(),
     pedidos: [],
     postagens: [], avisos: [], eventos: [], notificacoes: [], parabens: [],
-    documentos: [],
+    documentos: [], contatosDesenvolvedor: [],
     sessaoUsuarioId: null
   };
 }
@@ -1124,8 +1260,6 @@ function mostrarAcesso() {
   $("app").hidden = true; $("tela-dono").hidden = true; $("tela-acesso").hidden = false;
   $("aba-entrar").classList.add("ativa"); $("aba-criar").classList.remove("ativa");
   $("form-entrar").hidden = false; $("form-criar").hidden = true;
-  const teste = !(window.SINODO_CONFIG && window.SINODO_CONFIG.supabaseUrl);
-  $("aviso-teste").hidden = !teste;
 }
 function entrarComo(usuario) {
   estado.sessaoUsuarioId = usuario.id; salvar();
@@ -1204,6 +1338,14 @@ $("form-criar").addEventListener("submit", ev => {
   if (estado.usuarios.some(u => u.email.toLowerCase() === email)) {
     $("criar-erro").textContent = "Já existe acesso com este e-mail. Use a aba Entrar."; $("criar-erro").hidden = false; return;
   }
+  const solicitouTeste = $("criar-solicitar-teste").checked;
+  const areasSolicitadas = [...document.querySelectorAll('input[name="criar-teste-area"]:checked')]
+    .map(campo => campo.value);
+  if (solicitouTeste && !areasSolicitadas.length) {
+    $("criar-erro").textContent = "Escolha pelo menos uma área para solicitar os 7 dias de teste.";
+    $("criar-erro").hidden = false; return;
+  }
+  $("criar-erro").hidden = true;
   const igreja = padroesIgreja({ id: uid(), nome: $("criar-igreja").value.trim(), unidades: ["Sede"],
     planoTipo: null, plano: null, planoValor: null, planoPagamentoEm: null, planoAte: null, planoBloqueado: false,
     aviso: "Graça e Paz! Seja bem-vindo à nossa igreja.",
@@ -1211,7 +1353,24 @@ $("form-criar").addEventListener("submit", ev => {
     cultos: [{ nome: "Culto da Família", diaSemana: 0, hora: "19:00", unidade: "Sede", endereco: "" }] });
   const usuario = { id: uid(), igrejaId: igreja.id, nome: $("criar-nome").value.trim(),
     email, senha: $("criar-senha").value, tipo: "administrativo", papel: null, ficha: {} };
+  if (solicitouTeste) {
+    solicitarTeste7Dias(igreja,
+      { nome: usuario.nome, email, areas: areasSolicitadas }, hojeISO());
+  }
   estado.igrejas.push(igreja); estado.usuarios.push(usuario); salvar();
+  ev.target.reset();
+  if (solicitouTeste) {
+    /* Confirma o envio sem expor valores nem situação de pagamento. */
+    mostrarAcesso();
+    $("bloqueio-plano-titulo").textContent = "Solicitação de 7 dias enviada";
+    $("bloqueio-plano-texto").textContent =
+      "Sua solicitação foi enviada para Desenvolvedor: Angel, K. aprovar, recusar "
+      + "ou ajustar os dias e as áreas liberadas. Fale com a liderança da sua igreja.";
+    $("bloqueio-plano").hidden = false;
+    $("aviso-desenvolvedor").hidden = true;
+    $("bloqueio-plano").scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   tentarEntrar(usuario); // aguarda a liberação de Desenvolvedor: Angel, K.
 });
 /* Igreja de teste: cada botão lá embaixo pede a senha da sua área.
@@ -1242,12 +1401,16 @@ $("form-demo-senha").addEventListener("submit", ev => {
   $("form-demo-senha").hidden = true;
   if (usuario) tentarEntrar(usuario);
 });
-/* Falar com o desenvolvedor (Junio, 29/12/2026): antes do contato,
-   a pessoa lê o aviso prévio discreto, sem acusação sobre pagamento,
-   e confirma. Sem contato informado na configuração, nada finge envio. */
+/* Falar com o desenvolvedor (Junio, 29/12/2026, versão final): em vez
+   de mandar por e-mail, o pedido fica guardado e aparece com
+   notificação de novo pedido na área Desenvolvedor: Angel, K., para
+   marcar como visto ou atendido. Formulário: nome, telefone, e-mail,
+   igreja, cargo na igreja e motivo ou mensagem. O e-mail do
+   desenvolvedor não aparece para ninguém. Antes do formulário, a
+   pessoa lê o aviso prévio discreto, sem acusação sobre pagamento. */
 document.querySelectorAll("[data-falar-desenvolvedor]").forEach(botao =>
   botao.addEventListener("click", () => {
-    $("contato-desenvolvedor-nota").hidden = true;
+    $("form-contato-desenvolvedor").hidden = true;
     $("aviso-desenvolvedor").hidden = false;
     $("aviso-desenvolvedor").scrollIntoView({ behavior: "smooth", block: "center" });
     $("confirmar-desenvolvedor").focus();
@@ -1256,12 +1419,38 @@ $("cancelar-desenvolvedor").addEventListener("click", () => {
   $("aviso-desenvolvedor").hidden = true;
 });
 $("confirmar-desenvolvedor").addEventListener("click", () => {
-  const contato = (window.SINODO_CONFIG && window.SINODO_CONFIG.contatoDesenvolvedor || "").trim();
-  if (contato) { window.open(contato, "_blank", "noopener"); return; }
-  const nota = $("contato-desenvolvedor-nota");
-  nota.textContent = "O canal de contato do desenvolvedor ainda não foi informado nesta versão. "
-    + "Assim que ele for ligado, este botão abrirá o contato direto.";
-  nota.hidden = false;
+  $("aviso-desenvolvedor").hidden = true;
+  $("contato-desenvolvedor-erro").hidden = true;
+  $("contato-desenvolvedor-sucesso").hidden = true;
+  $("form-contato-desenvolvedor").hidden = false;
+  $("form-contato-desenvolvedor").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("contato-nome").focus();
+});
+$("voltar-contato-desenvolvedor").addEventListener("click", () => {
+  $("form-contato-desenvolvedor").hidden = true;
+});
+$("form-contato-desenvolvedor").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const contato = normalizarContatoDesenvolvedor({
+    nome: $("contato-nome").value, telefone: $("contato-telefone").value,
+    email: $("contato-email").value, igreja: $("contato-igreja").value,
+    cargo: $("contato-cargo").value, mensagem: $("contato-mensagem").value
+  }, hojeISO());
+  const erro = $("contato-desenvolvedor-erro");
+  const sucesso = $("contato-desenvolvedor-sucesso");
+  if (!contato) {
+    erro.textContent = "Preencha nome, telefone, e-mail válido, igreja, cargo na igreja e motivo ou mensagem.";
+    erro.hidden = false; sucesso.hidden = true; return;
+  }
+  erro.hidden = true;
+  estado.contatosDesenvolvedor = Array.isArray(estado.contatosDesenvolvedor)
+    ? estado.contatosDesenvolvedor : [];
+  estado.contatosDesenvolvedor.push({ id: uid(), ...contato });
+  salvar();
+  sucesso.textContent = "Pedido de contato registrado. "
+    + "Desenvolvedor: Angel, K. recebe a notificação do seu pedido.";
+  sucesso.hidden = false;
+  $("contato-mensagem").value = "";
 });
 $("botao-sair").addEventListener("click", () => {
   estado.sessaoUsuarioId = null; salvar(); mostrarAcesso();
@@ -1525,16 +1714,18 @@ function desenharAcesso() {
   $("bloco-pedidos").hidden = !administrativo;
   $("bloco-membros").hidden = !administrativo;
   const situacao = situacaoPlano(igreja, hojeISO());
-  $("plano-status").textContent = (igreja.plano
+  $("plano-status").textContent = ((igreja.plano || igreja.planoTeste)
       ? rotuloPlano(igreja)
         + (igreja.planoAte ? ", vencimento em " + dataBR(igreja.planoAte) : "")
       : "Sem plano cadastrado")
     + " — situação: " + situacao + ". "
     + (!planoAtivo(igreja, hojeISO())
       ? "Acesso temporariamente indisponível. Fale com a liderança da sua igreja."
-      : tipoPlano(igreja) === "simples"
-        ? "Plano simples: só o Suporte está liberado. Pastoral e Membro fazem parte do Plano completo."
-        : "Suporte, Pastoral e Membro liberados.");
+      : igreja.planoTeste
+        ? "Áreas liberadas neste teste: " + rotuloAreas(areasTeste(igreja)) + "."
+        : tipoPlano(igreja) === "simples"
+          ? "Plano simples: só o Suporte está liberado. Pastoral e Membro fazem parte do Plano completo."
+          : "Suporte, Pastoral e Membro liberados.");
   $("igreja-nome").value = igreja.nome;
   $("igreja-aviso").value = igreja.aviso || "";
   $("igreja-horarios").value = igreja.horarios || "";
@@ -3278,6 +3469,8 @@ $("botao-remover-exemplos").addEventListener("click", () => {
 const SENHA_DONO_TESTE = "epistolas53";
 let donoAutenticado = false;
 let donoMarcandoPagoId = null;
+let donoTesteAtivo = false;
+let donoTesteOriginal = null;
 
 $("botao-area-dono").addEventListener("click", () => {
   const form = $("form-dono-senha");
@@ -3305,8 +3498,84 @@ function mostrarDono() {
   desenharDono();
 }
 function rotuloSituacao(situacao) {
+  if (situacao.startsWith("teste de ")) {
+    return "Teste de " + situacao.slice("teste de ".length);
+  }
   return { "em dia": "Em dia", "vencendo": "Vencendo",
            "atrasado": "Atrasado", "bloqueado": "Bloqueado" }[situacao] || situacao;
+}
+function detalheTesteDono(igreja, hoje) {
+  const restantes = diasRestantesTeste(igreja, hoje);
+  const areas = rotuloAreas(areasTeste(igreja));
+  if (restantes == null || restantes < 0) {
+    return rotuloPlano(igreja) + " encerrado · áreas: " + areas
+      + (igreja.planoAte ? " · vencimento em " + dataBR(igreja.planoAte) : "")
+      + " · converter em Marcar pago para Plano simples ou completo";
+  }
+  return rotuloPlano(igreja) + " · áreas liberadas: " + areas
+    + " · " + restantes + (restantes === 1 ? " dia restante" : " dias restantes")
+    + (restantes === 0 ? " (último dia)" : "")
+    + " · vencimento em " + dataBR(igreja.planoAte)
+    + (igreja.planoTesteInicio ? " · início em " + dataBR(igreja.planoTesteInicio) : "");
+}
+function desenharContatosDono() {
+  const contatos = (Array.isArray(estado.contatosDesenvolvedor)
+    ? estado.contatosDesenvolvedor : []).slice().reverse();
+  $("dono-contatos-bloco").hidden = !contatos.length;
+  const novos = contatos.filter(c => !c.status || c.status === "novo").length;
+  $("dono-contatos-titulo").textContent = "Pedidos de contato (" + contatos.length + ")"
+    + (novos ? " · 🔔 " + novos + " novo" + (novos === 1 ? "" : "s") : "");
+  $("dono-contatos-notificacao").textContent = novos
+    ? "🔔 " + novos + (novos === 1 ? " novo pedido de contato aguardando você."
+      : " novos pedidos de contato aguardando você.")
+    : "Nenhum pedido novo aguardando.";
+  const rotuloStatus = { novo: "NOVO PEDIDO", visto: "VISTO", atendido: "ATENDIDO" };
+  $("lista-dono-contatos").innerHTML = contatos.map(contato => {
+    const status = contato.status || "novo";
+    return `<li><div class="info">
+      <div class="titulo">${esc(contato.nome)} — ${esc(contato.igreja)}
+        <span class="etiqueta">${rotuloStatus[status] || esc(status)}</span></div>
+      <div class="detalhe">Telefone: ${esc(contato.telefone || "")} · E-mail: ${esc(contato.email || contato.emailResposta || "")}
+        · Cargo na igreja: ${esc(contato.cargo || "")}
+        ${contato.data ? " · em " + dataBR(contato.data) : ""}<br>
+        Motivo ou mensagem: ${esc(contato.mensagem)}</div>
+      </div>
+      <div class="item-acoes">
+        ${status === "novo" ? `<button type="button" data-contato-visto="${contato.id}">Marcar como visto</button>` : ""}
+        ${status !== "atendido" ? `<button type="button" data-contato-atendido="${contato.id}">Marcar como atendido</button>` : ""}
+        <button type="button" class="perigo" data-contato-excluir="${contato.id}">Excluir</button>
+      </div></li>`;
+  }).join("");
+}
+function desenharSolicitacoesDono() {
+  const pendentes = estado.igrejas.filter(igreja => igreja.solicitacaoTeste
+    && igreja.solicitacaoTeste.status === "pendente");
+  $("dono-solicitacoes-bloco").hidden = !pendentes.length;
+  $("dono-solicitacoes-titulo").textContent =
+    "Solicitações de 7 dias (" + pendentes.length + " pendente"
+    + (pendentes.length === 1 ? "" : "s") + ")";
+  $("lista-dono-solicitacoes").innerHTML = pendentes.map(igreja => {
+    const solicitacao = igreja.solicitacaoTeste;
+    const areas = normalizarAreasTeste(solicitacao.areas);
+    const checks = AREAS_TESTE.map(area =>
+      `<label><input type="checkbox" class="solicitacao-area" value="${area}"${areas.includes(area) ? " checked" : ""}> ${TIPOS[area]}</label>`).join("");
+    return `<li data-solicitacao-igreja="${igreja.id}"><div class="info">
+      <div class="titulo">${esc(igreja.nome)} <span class="etiqueta">SOLICITAÇÃO PENDENTE</span></div>
+      <div class="detalhe">Solicitou 7 dias · áreas pedidas: ${esc(rotuloAreas(areas))}
+        ${solicitacao.solicitanteNome ? " · " + esc(solicitacao.solicitanteNome) : ""}
+        ${solicitacao.solicitanteEmail ? " · " + esc(solicitacao.solicitanteEmail) : ""}
+        ${solicitacao.solicitadaEm ? " · em " + dataBR(solicitacao.solicitadaEm) : ""}</div>
+      <div class="solicitacao-ajustes">
+        <label>Dias a liberar
+          <input class="solicitacao-dias" type="number" min="1" max="3650" step="1" value="${Number(solicitacao.dias) || 7}" inputmode="numeric">
+        </label>
+        <div class="areas-check">${checks}</div>
+        <div class="acoes">
+          <button type="button" class="botao principal" data-solicitacao-aprovar="${igreja.id}">Aprovar</button>
+          <button type="button" class="botao claro perigo" data-solicitacao-recusar="${igreja.id}">Recusar</button>
+        </div>
+      </div></div></li>`;
+  }).join("");
 }
 function desenharDono() {
   if (!donoAutenticado) return;
@@ -3314,14 +3583,19 @@ function desenharDono() {
   const situacoes = estado.igrejas.map(i => situacaoPlano(i, hoje));
   $("dono-total-igrejas").textContent = estado.igrejas.length;
   $("dono-total-em-dia").textContent =
-    situacoes.filter(s => s === "em dia" || s === "vencendo").length;
+    situacoes.filter(s => s === "em dia" || s === "vencendo"
+      || s.startsWith("teste de ")).length;
+  desenharContatosDono();
+  desenharSolicitacoesDono();
   $("dono-total-bloqueadas").textContent =
     situacoes.filter(s => s === "atrasado" || s === "bloqueado").length;
   const busca = semAcento($("dono-busca").value.trim());
   const filtro = $("dono-filtro-situacao").value;
   const lista = estado.igrejas.filter(igreja => {
     if (busca && !semAcento(igreja.nome).includes(busca)) return false;
-    if (filtro && situacaoPlano(igreja, hoje) !== filtro) return false;
+    const situacaoFiltro = situacaoPlano(igreja, hoje);
+    if (filtro === "teste" ? !situacaoFiltro.startsWith("teste de ")
+        : filtro && situacaoFiltro !== filtro) return false;
     return true;
   });
   $("dono-lista-vazia").hidden = lista.length > 0;
@@ -3329,18 +3603,28 @@ function desenharDono() {
     const situacao = situacaoPlano(igreja, hoje);
     const pessoas = estado.usuarios.filter(u => u.igrejaId === igreja.id);
     const conta = tipo => pessoas.filter(u => u.tipo === tipo).length;
-    const detalhePlano = igreja.plano
-      ? rotuloPlano(igreja)
-        + (tipoPlano(igreja) === "simples" ? " (só Suporte)" : " (Suporte, Pastoral e Membro)")
-        + (igreja.planoValor != null ? " · " + fmt(igreja.planoValor) : " · valor não informado")
-        + (igreja.planoPagamentoEm ? " · pago em " + dataBR(igreja.planoPagamentoEm) : " · pagamento não informado")
-        + (igreja.planoAte ? " · vencimento em " + dataBR(igreja.planoAte) : " · sem vencimento")
-      : "Sem plano cadastrado";
+    const detalhePlano = igreja.planoTeste
+      ? detalheTesteDono(igreja, hoje)
+      : igreja.plano
+        ? rotuloPlano(igreja)
+          + (tipoPlano(igreja) === "simples" ? " (só Suporte)" : " (Suporte, Pastoral e Membro)")
+          + (igreja.planoValor != null ? " · " + fmt(igreja.planoValor) : " · valor não informado")
+          + (igreja.planoPagamentoEm ? " · pago em " + dataBR(igreja.planoPagamentoEm) : " · pagamento não informado")
+          + (igreja.planoAte ? " · vencimento em " + dataBR(igreja.planoAte) : " · sem vencimento")
+        : "Sem plano cadastrado";
+    const solicitacao = igreja.solicitacaoTeste;
+    const detalheSolicitacao = solicitacao && solicitacao.status === "pendente"
+      ? "<br>Solicitação de 7 dias pendente · áreas pedidas: "
+        + esc(rotuloAreas(solicitacao.areas))
+      : solicitacao && solicitacao.status === "recusada"
+        ? "<br>Solicitação de 7 dias recusada"
+          + (solicitacao.decididaEm ? " em " + dataBR(solicitacao.decididaEm) : "")
+        : "";
     return `<li><div class="info">
       <div class="titulo">${esc(igreja.nome)}
-        <span class="etiqueta situacao-${situacao.replace(" ", "-")}">${rotuloSituacao(situacao)}</span>
+        <span class="etiqueta situacao-${situacao.replace(/ /g, "-")}">${rotuloSituacao(situacao)}</span>
         ${igreja.exemplo ? '<span class="etiqueta">EXEMPLO</span>' : ""}</div>
-      <div class="detalhe">${esc(detalhePlano)}<br>
+      <div class="detalhe">${esc(detalhePlano)}${detalheSolicitacao}<br>
         Usuários: ${conta("financeiro")} Suporte · ${conta("administrativo")} Pastoral · ${conta("membro")} Membro</div>
       </div>
       <div class="item-acoes">
@@ -3355,13 +3639,72 @@ function desenharDono() {
 $("dono-busca").addEventListener("input", desenharDono);
 $("dono-filtro-situacao").addEventListener("change", desenharDono);
 
+function areasTesteFormDono() {
+  return [...document.querySelectorAll('input[name="dono-teste-area"]:checked')]
+    .map(campo => campo.value);
+}
+function atualizarNotaTesteDono() {
+  if (!donoTesteAtivo) return;
+  const dias = Number($("dono-teste-dias").value);
+  const areas = areasTesteFormDono();
+  const vencimento = $("dono-igreja-vencimento").value;
+  $("dono-teste-nota").textContent =
+    "Teste de " + (Number.isInteger(dias) && dias > 0 ? dias : 7) + " dias selecionado: "
+    + (areas.length ? rotuloAreas(areas) : "nenhuma área")
+    + " liberada" + (areas.length === 1 ? "" : "s")
+    + (vencimento ? " até " + dataBR(vencimento) : "")
+    + ". Sem valor de plano neste cadastro. Depois do vencimento, a entrada mostra só "
+    + "\"Acesso temporariamente indisponível. Fale com a liderança da sua igreja.\" "
+    + "Para converter, use Marcar pago e escolha Plano simples ou Plano completo.";
+}
+function aplicarModoTesteDono(ativo, opcoes) {
+  const dados = opcoes || {};
+  donoTesteAtivo = !!ativo && !donoMarcandoPagoId;
+  const botao = $("dono-form-teste");
+  botao.hidden = !!donoMarcandoPagoId;
+  botao.setAttribute("aria-pressed", donoTesteAtivo ? "true" : "false");
+  botao.classList.toggle("selecionado", donoTesteAtivo);
+  botao.textContent = donoTesteAtivo ? "Teste selecionado" : "Teste de 7 dias";
+  $("dono-teste-bloco").hidden = !donoTesteAtivo;
+  ["dono-igreja-plano-tipo", "dono-igreja-plano", "dono-igreja-valor",
+   "dono-igreja-pagamento", "dono-igreja-vencimento"].forEach(id => {
+    $(id).disabled = donoTesteAtivo;
+  });
+  if (donoTesteAtivo) {
+    $("dono-igreja-plano-tipo").value = "completo";
+    $("dono-igreja-valor").value = "";
+    $("dono-igreja-pagamento").value = "";
+    if (dados.dias != null) $("dono-teste-dias").value = dados.dias;
+    if (dados.areas) {
+      const areas = normalizarAreasTeste(dados.areas);
+      document.querySelectorAll('input[name="dono-teste-area"]').forEach(campo => {
+        campo.checked = areas.includes(campo.value);
+      });
+    }
+    const dias = Number($("dono-teste-dias").value);
+    $("dono-igreja-vencimento").value = dados.vencimento
+      || somarDiasISO(hojeISO(), Number.isInteger(dias) && dias > 0 ? dias : 7);
+    atualizarNotaTesteDono();
+  }
+  const id = $("dono-igreja-id").value;
+  if (!donoMarcandoPagoId) {
+    $("dono-form-salvar").textContent = donoTesteAtivo
+      ? (id ? "Salvar teste liberado" : "Cadastrar igreja em teste")
+      : (id ? "Salvar alterações" : "Cadastrar igreja");
+  }
+}
 function atualizarValorPlanoDono() {
   const valor = valorPlano($("dono-igreja-plano-tipo").value, $("dono-igreja-plano").value);
   if (valor != null) $("dono-igreja-valor").value = valor;
 }
 function limparFormDono() {
   donoMarcandoPagoId = null;
+  donoTesteOriginal = null;
   $("form-dono-igreja").reset();
+  $("dono-teste-dias").value = 7;
+  document.querySelectorAll('input[name="dono-teste-area"]').forEach(campo => {
+    campo.checked = true;
+  });
   $("dono-igreja-id").value = "";
   $("dono-igreja-plano-tipo").value = "completo";
   $("dono-igreja-plano").value = "mensal";
@@ -3371,9 +3714,14 @@ function limparFormDono() {
   $("dono-form-cancelar").hidden = true;
   $("dono-responsavel-bloco").hidden = false;
   $("dono-form-erro").hidden = true;
+  aplicarModoTesteDono(false);
 }
 function preencherFormDono(igreja, marcandoPago) {
   donoMarcandoPagoId = marcandoPago ? igreja.id : null;
+  donoTesteOriginal = !marcandoPago && igreja.planoTeste ? {
+    dias: diasTeste(igreja), areas: areasTeste(igreja),
+    inicio: igreja.planoTesteInicio || null, vencimento: igreja.planoAte || null
+  } : null;
   $("dono-igreja-id").value = igreja.id;
   $("dono-igreja-nome").value = igreja.nome;
   $("dono-igreja-plano-tipo").value = tipoPlano(igreja) || (marcandoPago ? "completo" : "");
@@ -3391,10 +3739,101 @@ function preencherFormDono(igreja, marcandoPago) {
   $("dono-form-cancelar").hidden = false;
   $("dono-responsavel-bloco").hidden = true;
   $("dono-form-erro").hidden = true;
+  if (donoTesteOriginal) {
+    aplicarModoTesteDono(true, donoTesteOriginal);
+  } else {
+    aplicarModoTesteDono(false);
+    if (marcandoPago) {
+      /* Converter teste: simples ou completo, valor da tabela já preenchido. */
+      atualizarValorPlanoDono();
+      $("dono-form-titulo").textContent = igreja.planoTeste
+        ? "Converter teste — marcar pago — " + igreja.nome
+        : "Marcar pago — " + igreja.nome;
+    }
+  }
   $("form-dono-igreja").scrollIntoView({ behavior: "smooth", block: "start" });
   $(marcandoPago ? "dono-igreja-valor" : "dono-igreja-nome").focus();
 }
 $("dono-form-cancelar").addEventListener("click", limparFormDono);
+$("dono-form-teste").addEventListener("click", () => {
+  if (donoTesteAtivo) {
+    donoTesteOriginal = null;
+    aplicarModoTesteDono(false);
+    $("dono-igreja-plano-tipo").value = "completo";
+    $("dono-igreja-plano").value = "mensal";
+    $("dono-igreja-vencimento").value = "";
+    atualizarValorPlanoDono();
+    return;
+  }
+  $("dono-teste-dias").value = 7;
+  document.querySelectorAll('input[name="dono-teste-area"]').forEach(campo => {
+    campo.checked = true;
+  });
+  aplicarModoTesteDono(true, { dias: 7, areas: AREAS_TESTE });
+});
+document.querySelectorAll("[data-dono-teste-dias]").forEach(botao =>
+  botao.addEventListener("click", () => {
+    $("dono-teste-dias").value = botao.dataset.donoTesteDias;
+    $("dono-teste-dias").dispatchEvent(new Event("input", { bubbles: true }));
+  }));
+$("dono-teste-dias").addEventListener("input", () => {
+  if (!donoTesteAtivo) return;
+  const dias = Number($("dono-teste-dias").value);
+  if (Number.isInteger(dias) && dias > 0) {
+    $("dono-igreja-vencimento").value = somarDiasISO(hojeISO(), dias);
+  }
+  atualizarNotaTesteDono();
+});
+document.querySelectorAll('input[name="dono-teste-area"]').forEach(campo =>
+  campo.addEventListener("change", atualizarNotaTesteDono));
+$("lista-dono-contatos").addEventListener("click", ev => {
+  const botao = ev.target.closest(
+    "button[data-contato-visto], button[data-contato-atendido], button[data-contato-excluir]");
+  if (!botao || !donoAutenticado) return;
+  const id = botao.dataset.contatoVisto || botao.dataset.contatoAtendido
+    || botao.dataset.contatoExcluir;
+  const contato = (estado.contatosDesenvolvedor || []).find(c => c.id === id);
+  if (!contato) return;
+  if (botao.dataset.contatoExcluir) {
+    if (!confirm("Excluir o pedido de contato de " + contato.nome
+        + " (" + contato.igreja + ")?")) return;
+    estado.contatosDesenvolvedor = estado.contatosDesenvolvedor.filter(c => c.id !== id);
+    salvar(); desenharDono(); recado("Pedido de contato excluído.");
+    return;
+  }
+  contato.status = botao.dataset.contatoAtendido ? "atendido" : "visto";
+  salvar(); desenharDono();
+  recado("Pedido de contato marcado como " + contato.status + ".");
+});
+$("lista-dono-solicitacoes").addEventListener("click", ev => {
+  const botao = ev.target.closest("button[data-solicitacao-aprovar], button[data-solicitacao-recusar]");
+  if (!botao || !donoAutenticado) return;
+  const id = botao.dataset.solicitacaoAprovar || botao.dataset.solicitacaoRecusar;
+  const igreja = estado.igrejas.find(i => i.id === id);
+  if (!igreja) return;
+  if (botao.dataset.solicitacaoRecusar) {
+    if (!confirm("Recusar a solicitação de 7 dias de " + igreja.nome + "?")) return;
+    recusarSolicitacaoTeste(igreja, hojeISO());
+    salvar(); desenharDono();
+    recado("Solicitação de " + igreja.nome + " recusada.");
+    return;
+  }
+  const item = botao.closest("[data-solicitacao-igreja]");
+  const dias = Number(item.querySelector(".solicitacao-dias").value);
+  const areas = [...item.querySelectorAll(".solicitacao-area:checked")]
+    .map(campo => campo.value);
+  if (!Number.isInteger(dias) || dias < 1 || dias > 3650) {
+    recado("Informe quantos dias liberar, de 1 a 3650."); return;
+  }
+  if (!areas.length) {
+    recado("Escolha pelo menos uma área para aprovar: Suporte, Pastoral ou Membro.");
+    return;
+  }
+  aprovarSolicitacaoTeste(igreja, hojeISO(), dias, areas);
+  salvar(); desenharDono();
+  recado("Solicitação aprovada: " + igreja.nome + " em teste de " + dias
+    + " dias, áreas liberadas: " + rotuloAreas(areas) + ".");
+});
 ["dono-igreja-plano-tipo", "dono-igreja-plano"].forEach(id =>
   $(id).addEventListener("change", atualizarValorPlanoDono));
 ["dono-igreja-plano", "dono-igreja-pagamento"].forEach(id =>
@@ -3449,19 +3888,31 @@ $("form-dono-igreja").addEventListener("submit", ev => {
   };
   const id = $("dono-igreja-id").value;
   const nome = $("dono-igreja-nome").value.trim();
-  const planoTipo = $("dono-igreja-plano-tipo").value || null;
-  const plano = planoTipo ? ($("dono-igreja-plano").value || "mensal") : null;
+  const emTeste = donoTesteAtivo && !donoMarcandoPagoId;
+  const testeDias = Number($("dono-teste-dias").value);
+  const testeAreas = areasTesteFormDono();
+  const planoTipo = emTeste ? "completo" : ($("dono-igreja-plano-tipo").value || null);
+  const plano = emTeste ? null : (planoTipo ? ($("dono-igreja-plano").value || "mensal") : null);
   const valorTexto = $("dono-igreja-valor").value;
-  const valor = valorTexto === "" ? null : Number(String(valorTexto).replace(",", "."));
-  const pagamentoEm = $("dono-igreja-pagamento").value || null;
+  const valor = emTeste ? null
+    : (valorTexto === "" ? null : Number(String(valorTexto).replace(",", ".")));
+  const pagamentoEm = emTeste ? null : ($("dono-igreja-pagamento").value || null);
   const vencimento = $("dono-igreja-vencimento").value || null;
   if (!nome) return erro("Informe o nome da igreja.");
+  if (emTeste) {
+    if (!Number.isInteger(testeDias) || testeDias < 1 || testeDias > 3650) {
+      return erro("Informe quantos dias liberar no teste, de 1 a 3650. Ex.: 7 dias ou bônus de 30 dias.");
+    }
+    if (!testeAreas.length) {
+      return erro("Escolha pelo menos uma área liberada no teste: Suporte, Pastoral ou Membro.");
+    }
+  }
   if (valor != null && (isNaN(valor) || valor < 0)) return erro("Informe um valor válido do plano.");
   if (donoMarcandoPagoId) {
     if (!planoTipo) return erro("Escolha o Plano simples ou o Plano completo para marcar o pagamento.");
     if (!pagamentoEm) return erro("Informe a data do pagamento.");
     if (!vencimento) return erro("Informe o vencimento do plano.");
-  } else if (planoTipo && !vencimento) {
+  } else if (!emTeste && planoTipo && !vencimento) {
     return erro("Informe o vencimento do plano, ou escolha Sem plano para manter o acesso bloqueado.");
   }
   let igreja = id ? estado.igrejas.find(i => i.id === id) : null;
@@ -3469,15 +3920,27 @@ $("form-dono-igreja").addEventListener("submit", ev => {
     igreja.nome = nome;
     if (donoMarcandoPagoId) {
       marcarPago(igreja, { planoTipo, plano, valor, pagamentoEm, vencimento }, hojeISO());
+    } else if (emTeste) {
+      const semMudanca = donoTesteOriginal
+        && donoTesteOriginal.dias === testeDias
+        && donoTesteOriginal.areas.join() === testeAreas.join()
+        && donoTesteOriginal.vencimento === vencimento;
+      if (!semMudanca) iniciarTeste(igreja, hojeISO(), testeDias, testeAreas);
     } else {
       igreja.planoTipo = planoTipo; igreja.plano = plano; igreja.planoValor = valor;
       igreja.planoPagamentoEm = pagamentoEm; igreja.planoAte = vencimento;
+      igreja.planoTeste = false; igreja.planoTesteInicio = null;
+      igreja.planoTesteDias = null; igreja.planoTesteAreas = [];
     }
     const marcandoPago = !!donoMarcandoPagoId;
+    const situacao = situacaoPlano(igreja, hojeISO());
     salvar(); limparFormDono(); desenharDono();
     recado(marcandoPago
       ? "Pagamento registrado. Acesso de " + nome + " liberado."
-      : "Igreja " + nome + " atualizada.");
+      : emTeste
+        ? nome + " em teste de " + testeDias + " dias, áreas liberadas: "
+          + rotuloAreas(testeAreas) + "."
+        : "Igreja " + nome + " atualizada — situação: " + rotuloSituacao(situacao) + ".");
     return;
   }
   const respNome = $("dono-responsavel-nome").value.trim();
@@ -3490,19 +3953,27 @@ $("form-dono-igreja").addEventListener("submit", ev => {
     if (estado.usuarios.some(u => u.email.toLowerCase() === respEmail)) {
       return erro("Já existe acesso com este e-mail.");
     }
+    if (emTeste && !testeAreas.includes(respTipo)) {
+      return erro("O primeiro acesso é " + TIPOS[respTipo]
+        + ", mas essa área não está liberada no teste. Libere a área ou troque o tipo de login.");
+    }
   }
   igreja = padroesIgreja({ id: uid(), nome, unidades: ["Sede"],
     planoTipo, plano, planoValor: valor, planoPagamentoEm: pagamentoEm, planoAte: vencimento,
     planoBloqueado: false, aviso: "Graça e Paz! Seja bem-vindo à nossa igreja.",
     horarios: "Domingo 19h — Culto da família",
     cultos: [{ nome: "Culto da Família", diaSemana: 0, hora: "19:00", unidade: "Sede", endereco: "" }] });
+  if (emTeste) iniciarTeste(igreja, hojeISO(), testeDias, testeAreas);
   estado.igrejas.push(igreja);
   if (respEmail) estado.usuarios.push({ id: uid(), igrejaId: igreja.id, nome: respNome,
     email: respEmail, senha: respSenha, tipo: respTipo, ficha: {},
     papel: respTipo === "financeiro" ? "editar" : null });
+  const situacao = situacaoPlano(igreja, hojeISO());
   salvar(); limparFormDono(); desenharDono();
-  recado("Igreja " + nome + " cadastrada — situação: "
-    + rotuloSituacao(situacaoPlano(igreja, hojeISO())) + ".");
+  recado(emTeste
+    ? "Igreja " + nome + " cadastrada em teste de " + testeDias
+      + " dias, áreas liberadas: " + rotuloAreas(testeAreas) + "."
+    : "Igreja " + nome + " cadastrada — situação: " + rotuloSituacao(situacao) + ".");
 });
 
 
