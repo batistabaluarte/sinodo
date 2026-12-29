@@ -42,9 +42,21 @@
       <label>Senha
         <input id="entrar-senha" type="password" required autocomplete="current-password" placeholder="Sua senha">
       </label>
-      <p id="entrar-erro" class="erro" hidden></p>
+      <p id="entrar-erro" class="erro" role="alert" hidden></p>
       <button class="botao principal grande" type="submit">Entrar no SINODO</button>
+      <button class="botao claro grande" type="button" data-falar-desenvolvedor>Falar com o desenvolvedor</button>
     </form>
+
+    <div id="aviso-desenvolvedor" class="aviso-desenvolvedor" role="alertdialog" aria-labelledby="aviso-desenvolvedor-titulo" hidden>
+      <h2 id="aviso-desenvolvedor-titulo">Antes de falar com o desenvolvedor</h2>
+      <p>Caso a gestão da igreja não tenha efetuado o pagamento do plano escolhido, os acessos da plataforma ficam bloqueados. O acesso também pode estar sofrendo alguma incompatibilidade ou instabilidade de rede.</p>
+      <p>Ao clicar no botão de falar com o desenvolvedor, a situação será averiguada e reportada à gestão da igreja.</p>
+      <p id="contato-desenvolvedor-nota" class="nota" hidden></p>
+      <div class="acoes">
+        <button class="botao principal" type="button" id="confirmar-desenvolvedor">Entendi, falar com o desenvolvedor</button>
+        <button class="botao claro" type="button" id="cancelar-desenvolvedor">Voltar</button>
+      </div>
+    </div>
 
     <form id="form-criar" hidden autocomplete="on">
       <label>Nome da igreja
@@ -80,10 +92,8 @@
         <button class="botao principal grande" type="submit" id="demo-senha-botao">Entrar na igreja de teste</button>
       </form>
       <p class="nota"><strong>Versão de teste:</strong> cada botão acima pede a senha da sua área
-        para abrir a igreja de exemplo.<br>
-        💰 Suporte: senha <strong>dizimo</strong> ·
-        🕊️ Pastoral: senha <strong>1234</strong> ·
-        🙏 Membro: senha <strong>igreja</strong></p>
+        para abrir a igreja de exemplo.</p>
+      <button class="botao claro" type="button" data-falar-desenvolvedor>Falar com o desenvolvedor</button>
     </div>
     <p id="aviso-teste" class="aviso-teste" hidden>Versão de teste: os dados ficam guardados só neste aparelho. Não cadastre dados reais da sua igreja ainda.</p>
   </div>

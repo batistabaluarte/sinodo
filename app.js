@@ -417,9 +417,8 @@ $("form-entrar").addEventListener("submit", ev => {
   const email = $("entrar-email").value.trim().toLowerCase(), senha = $("entrar-senha").value;
   const tipo = $("entrar-tipo").value;
   const usuario = estado.usuarios.find(u => u.email.toLowerCase() === email && u.senha === senha && u.tipo === tipo);
-  if (!usuario) { $("entrar-erro").textContent = "Não consegui entrar: e-mail, senha ou área não conferem. "
-    + "Confira se escolheu a área certa (Suporte, Pastoral ou Membro) e a senha dela. "
-    + "Na versão de teste: Suporte usa a senha dizimo, Pastoral usa 1234 e Membro usa igreja.";
+  if (!usuario) { $("entrar-erro").textContent = "E-mail ou senha inválidos. "
+    + "Entre em contato com o desenvolvedor.";
     $("entrar-erro").hidden = false; return; }
   $("entrar-erro").hidden = true; entrarComo(usuario);
 });
@@ -438,8 +437,8 @@ $("form-criar").addEventListener("submit", ev => {
   estado.igrejas.push(igreja); estado.usuarios.push(usuario); salvar();
   entrarComo(usuario);
 });
-/* Igreja de teste: cada botão lá embaixo pede a senha da sua área
-   (Junio, 28/12/2026): Suporte dizimo, Pastoral 1234, Membro igreja. */
+/* Igreja de teste: cada botão lá embaixo pede a senha da sua área.
+   As senhas de teste não aparecem na tela (Junio, 29/12/2026). */
 const SENHAS_TESTE = { financeiro: "dizimo", administrativo: "1234", membro: "igreja" };
 let demoPendente = null;
 document.querySelectorAll("[data-demo]").forEach(botao => botao.addEventListener("click", () => {
@@ -456,8 +455,8 @@ $("form-demo-senha").addEventListener("submit", ev => {
   ev.preventDefault();
   if (!demoPendente) return;
   if ($("demo-senha").value !== SENHAS_TESTE[demoPendente]) {
-    $("demo-senha-erro").textContent = "Senha errada para a área " + TIPOS[demoPendente]
-      + ". Confira a senha desta área na versão de teste e tente de novo.";
+    $("demo-senha-erro").textContent = "Senha inválida para a área " + TIPOS[demoPendente]
+      + ". Tente novamente ou entre em contato com o desenvolvedor.";
     $("demo-senha-erro").hidden = false;
     return;
   }
@@ -465,6 +464,27 @@ $("form-demo-senha").addEventListener("submit", ev => {
   const usuario = estado.usuarios.find(u => u.id === mapa[demoPendente]);
   $("form-demo-senha").hidden = true;
   if (usuario) entrarComo(usuario);
+});
+/* Falar com o desenvolvedor (Junio, 29/12/2026): antes do contato,
+   a pessoa lê o aviso de plano bloqueado ou instabilidade e confirma.
+   Sem contato informado na configuração, nada finge envio. */
+document.querySelectorAll("[data-falar-desenvolvedor]").forEach(botao =>
+  botao.addEventListener("click", () => {
+    $("contato-desenvolvedor-nota").hidden = true;
+    $("aviso-desenvolvedor").hidden = false;
+    $("aviso-desenvolvedor").scrollIntoView({ behavior: "smooth", block: "center" });
+    $("confirmar-desenvolvedor").focus();
+  }));
+$("cancelar-desenvolvedor").addEventListener("click", () => {
+  $("aviso-desenvolvedor").hidden = true;
+});
+$("confirmar-desenvolvedor").addEventListener("click", () => {
+  const contato = (window.SINODO_CONFIG && window.SINODO_CONFIG.contatoDesenvolvedor || "").trim();
+  if (contato) { window.open(contato, "_blank", "noopener"); return; }
+  const nota = $("contato-desenvolvedor-nota");
+  nota.textContent = "O canal de contato do desenvolvedor ainda não foi informado nesta versão. "
+    + "Assim que ele for ligado, este botão abrirá o contato direto.";
+  nota.hidden = false;
 });
 $("botao-sair").addEventListener("click", () => {
   estado.sessaoUsuarioId = null; salvar(); mostrarAcesso();
