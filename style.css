@@ -117,6 +117,7 @@ th:first-child,td:first-child{text-align:left}
   .barra{width:12px}
 }
 @media print{
+  *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
   body{background:#fff}
   .topo,.menu,.faixa-teste,.acoes,.rodape{display:none!important}
   main{max-width:none}

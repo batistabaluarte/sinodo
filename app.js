@@ -1494,6 +1494,7 @@ $("botao-pdf").addEventListener("click", () => {
   const janela = window.open("", "_blank");
   if (!janela) { recado("O navegador bloqueou a janela do PDF. Libere e tente de novo."); return; }
   janela.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>SINODO — Relatório ${esc(nomeMes(mes))}</title>
     <style>body{font-family:Georgia,serif;color:#1d2430;margin:40px}h1{color:#12294d;letter-spacing:.15em}
     h2{color:#12294d;border-bottom:2px solid #c9a227;padding-bottom:6px}
@@ -1505,7 +1506,13 @@ $("botao-pdf").addEventListener("click", () => {
       .replace(/class="relatorio-tabela"/g, "").replace(/class="total-linha"/g, 'class="total"').replace(/class="nota"/g, "")}
     <p>Gerado em ${dataBR(hojeISO())}.</p></body></html>`);
   janela.document.close(); janela.focus();
-  setTimeout(() => janela.print(), 350);
+  /* espera logo e marcas carregarem antes de imprimir */
+  const aguardarImagens = () => {
+    const imagens = janela.document.images ? [...janela.document.images] : [];
+    if (imagens.every(img => img.complete)) { janela.print(); return; }
+    setTimeout(aguardarImagens, 150);
+  };
+  setTimeout(aguardarImagens, 400);
 });
 
 /* ---------- acesso e unidades ---------- */
@@ -2431,7 +2438,8 @@ function desenharHistoricoDocumentos() {
     </div>
     <div class="item-acoes">
       <button type="button" data-documento-abrir="${doc.id}">Abrir</button>
-      <button type="button" data-documento-imprimir="${doc.id}">Imprimir ou PDF</button>
+      <button type="button" data-documento-imprimir="${doc.id}">Baixar PDF</button>
+      <button type="button" data-documento-imprimir-folha="${doc.id}">Imprimir</button>
       <button type="button" data-documento-baixar="${doc.id}">Baixar texto</button>
       <button type="button" class="perigo" data-documento-excluir="${doc.id}">Excluir</button>
     </div></li>`).join("");
@@ -2483,6 +2491,298 @@ function baixarTextoDocumento(doc) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   recado("Texto do documento baixado.");
 }
+/* PDF fiel à prévia (Junio, 29/12/2026): o navegador do celular descarta
+   fundos, molduras e imagens na janela de imprimir e o PDF saía folha
+   branca com texto. Por isso o PDF é gerado no próprio app: cada página
+   A4 é desenhada inteira (fundo, layout, arabesco, logo, marcas de
+   cabeçalho, central e rodapé e texto) e entra no PDF como imagem,
+   sem depender da impressão do navegador. */
+const FOLHA_LARGURA = 1240; /* A4 a 150 dpi */
+const FOLHA_ALTURA = 1754;
+function carregarImagemDocumento(src) {
+  return new Promise(resolve => {
+    if (!src) { resolve(null); return; }
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+function desenharImagemContida(ctx, img, centroX, centroY, maxLargura, maxAltura, opacidade) {
+  if (!img) return { largura: 0, altura: 0 };
+  const escala = Math.min(maxLargura / (img.naturalWidth || img.width),
+    maxAltura / (img.naturalHeight || img.height));
+  const largura = (img.naturalWidth || img.width) * escala;
+  const altura = (img.naturalHeight || img.height) * escala;
+  ctx.save();
+  ctx.globalAlpha = opacidade == null ? 1 : opacidade;
+  ctx.drawImage(img, centroX - largura / 2, centroY - altura / 2, largura, altura);
+  ctx.restore();
+  return { largura, altura };
+}
+function cantoArabescoCanvas(ctx, x, y, tamanho, cor, espelharX, espelharY) {
+  const s = tamanho / 120;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale((espelharX ? -1 : 1) * s, (espelharY ? -1 : 1) * s);
+  ctx.strokeStyle = cor; ctx.fillStyle = cor; ctx.lineCap = "round";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(6, 114); ctx.lineTo(6, 34); ctx.quadraticCurveTo(6, 6, 34, 6);
+  ctx.lineTo(114, 6); ctx.stroke();
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(18, 114); ctx.lineTo(18, 44); ctx.quadraticCurveTo(18, 18, 44, 18);
+  ctx.lineTo(114, 18); ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(6, 62); ctx.quadraticCurveTo(30, 62, 30, 38);
+  ctx.quadraticCurveTo(30, 18, 52, 14); ctx.stroke();
+  ctx.beginPath(); ctx.arc(34, 34, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(62, 6); ctx.lineTo(69, 15); ctx.lineTo(62, 24); ctx.lineTo(55, 15);
+  ctx.closePath(); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(15, 55); ctx.lineTo(24, 62); ctx.lineTo(15, 69); ctx.lineTo(6, 62);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function faixaArabescoCanvas(ctx, y) {
+  const cores = ["#c9a227", "#12294d", "#e8c766"];
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, y, FOLHA_LARGURA, 30); ctx.clip();
+  for (let x = -60, i = 0; x < FOLHA_LARGURA + 60; x += 30, i++) {
+    ctx.fillStyle = cores[i % cores.length];
+    ctx.beginPath();
+    ctx.moveTo(x, y + 30); ctx.lineTo(x + 30, y); ctx.lineTo(x + 60, y);
+    ctx.lineTo(x + 30, y + 30); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+function retanguloFolha(ctx, margem, cor, espessura) {
+  ctx.save();
+  ctx.strokeStyle = cor; ctx.lineWidth = espessura;
+  ctx.strokeRect(margem, margem, FOLHA_LARGURA - margem * 2,
+    FOLHA_ALTURA - margem * 2);
+  ctx.restore();
+}
+function fundoFolhaCanvas(ctx, p, imagemMarca) {
+  const fundos = { classico: "#fffdf7", certificado: "#fffaf0", moderno: "#ffffff",
+    "neutro-elegante": "#ffffff", "neutro-minimalista": "#ffffff", limpo: "#ffffff" };
+  ctx.fillStyle = fundos[p.layout] || "#ffffff";
+  ctx.fillRect(0, 0, FOLHA_LARGURA, FOLHA_ALTURA);
+  if (p.layout === "classico") {
+    retanguloFolha(ctx, 20, "#c9a227", 5);
+    retanguloFolha(ctx, 34, "#c9a227", 2);
+  } else if (p.layout === "certificado") {
+    retanguloFolha(ctx, 16, "#c9a227", 8);
+    retanguloFolha(ctx, 32, "#c9a227", 3);
+    retanguloFolha(ctx, 52, "#12294d", 4);
+  } else if (p.layout === "moderno") {
+    retanguloFolha(ctx, 16, "#12294d", 3);
+    ctx.fillStyle = "#12294d"; ctx.fillRect(0, 0, FOLHA_LARGURA, 46);
+    ctx.fillStyle = "#c9a227"; ctx.fillRect(0, 46, FOLHA_LARGURA, 10);
+  } else if (p.layout === "neutro-elegante") {
+    retanguloFolha(ctx, 20, "#8a8f98", 5);
+    retanguloFolha(ctx, 34, "#8a8f98", 2);
+  } else if (p.layout === "neutro-minimalista") {
+    retanguloFolha(ctx, 20, "#c8ccd2", 2);
+  }
+  /* marcas d'água atrás do texto, nas posições escolhidas */
+  const opacidade = p.intensidadeMarca / 100;
+  if (imagemMarca && p.marcaPosicoes.includes("central")) {
+    desenharImagemContida(ctx, imagemMarca, FOLHA_LARGURA / 2, FOLHA_ALTURA / 2,
+      840, 1180, opacidade);
+  }
+  if (imagemMarca && p.marcaPosicoes.includes("cabecalho")) {
+    desenharImagemContida(ctx, imagemMarca, FOLHA_LARGURA / 2, 118, 420, 150, opacidade);
+  }
+  if (imagemMarca && p.marcaPosicoes.includes("rodape")) {
+    desenharImagemContida(ctx, imagemMarca, FOLHA_LARGURA / 2,
+      FOLHA_ALTURA - 118, 420, 150, opacidade);
+  }
+  if (p.arabesco === "moldura-completa") {
+    retanguloFolha(ctx, 72, "#c9a227", 4);
+    retanguloFolha(ctx, 86, "#12294d", 2);
+  }
+  if (p.arabesco === "faixas-douradas") {
+    faixaArabescoCanvas(ctx, 0);
+    faixaArabescoCanvas(ctx, FOLHA_ALTURA - 30);
+  }
+  const coresCanto = { "cantos-dourados": "#c9a227",
+    "cantos-azul-dourado": "#12294d", "cantos-neutros": "#9aa0a8",
+    "moldura-completa": "#c9a227" };
+  if (coresCanto[p.arabesco]) {
+    const cor = coresCanto[p.arabesco], tam = 180, m = 14;
+    cantoArabescoCanvas(ctx, m, m, tam, cor, false, false);
+    cantoArabescoCanvas(ctx, FOLHA_LARGURA - m, m, tam, cor, true, false);
+    cantoArabescoCanvas(ctx, m, FOLHA_ALTURA - m, tam, cor, false, true);
+    cantoArabescoCanvas(ctx, FOLHA_LARGURA - m, FOLHA_ALTURA - m, tam, cor, true, true);
+  }
+}
+function quebrarLinhasCanvas(ctx, texto, larguraMaxima) {
+  const linhas = [];
+  let atual = "";
+  const medir = t => ctx.measureText(t).width;
+  for (const palavra of String(texto).split(/\s+/).filter(Boolean)) {
+    const tentativa = atual ? atual + " " + palavra : palavra;
+    if (medir(tentativa) <= larguraMaxima) { atual = tentativa; continue; }
+    if (atual) linhas.push(atual);
+    if (medir(palavra) <= larguraMaxima) { atual = palavra; continue; }
+    let resto = palavra;
+    while (medir(resto) > larguraMaxima && resto.length > 1) {
+      let corte = resto.length - 1;
+      while (corte > 1 && medir(resto.slice(0, corte)) > larguraMaxima) corte--;
+      linhas.push(resto.slice(0, corte));
+      resto = resto.slice(corte);
+    }
+    atual = resto;
+  }
+  if (atual) linhas.push(atual);
+  return linhas.length ? linhas : [""];
+}
+async function montarPaginasDocumentoCanvas(doc) {
+  const p = personalizacaoDocumento(doc);
+  const logo = await carregarImagemDocumento(doc.logo || "");
+  const imagemMarca = await carregarImagemDocumento(doc.imagemMarca || doc.logo || "");
+  const margemX = 150;
+  const larguraTexto = FOLHA_LARGURA - margemX * 2;
+  const topo = p.layout === "moderno" ? 130 : 110;
+  const limiteInferior = FOLHA_ALTURA - 120;
+  const corTitulo = ["neutro-elegante", "neutro-minimalista", "limpo"].includes(p.layout)
+    ? "#3c434c" : "#12294d";
+  const medidor = document.createElement("canvas").getContext("2d");
+  const itens = [];
+  if (logo && p.mostrarLogoTopo) {
+    const escala = Math.min(470 / (logo.naturalWidth || logo.width),
+      255 / (logo.naturalHeight || logo.height));
+    itens.push({ tipo: "logo",
+      altura: (logo.naturalHeight || logo.height) * escala + 42 });
+  }
+  String(doc.texto || "").split("\n").forEach((linha, indice) => {
+    if (!linha.trim()) { itens.push({ tipo: "vazia", altura: 28 }); return; }
+    const estilo = indice === 0
+      ? { fonte: "bold 37px Georgia, serif", alturaLinha: 50, cor: corTitulo,
+          centro: true, espacamento: "3px", antes: 0, depois: 8 }
+      : indice === 1
+        ? { fonte: "bold 47px Georgia, serif", alturaLinha: 60, cor: corTitulo,
+            centro: true, espacamento: "4px", antes: 16, depois: 36 }
+        : { fonte: "31px Georgia, serif", alturaLinha: 51, cor: "#1d2430",
+            centro: false, espacamento: "0px", antes: 0, depois: 14 };
+    medidor.font = estilo.fonte;
+    try { medidor.letterSpacing = estilo.espacamento; } catch (_) { /* sem suporte */ }
+    quebrarLinhasCanvas(medidor, linha.trim(), larguraTexto).forEach((parte, i) => {
+      itens.push({ tipo: "texto", texto: parte, ...estilo,
+        antes: i === 0 ? estilo.antes : 0,
+        depois: 0, altura: estilo.alturaLinha });
+    });
+    itens[itens.length - 1].depois = estilo.depois;
+  });
+  const paginas = [];
+  let tela = null, ctx = null, y = topo;
+  const novaPagina = () => {
+    tela = document.createElement("canvas");
+    tela.width = FOLHA_LARGURA; tela.height = FOLHA_ALTURA;
+    ctx = tela.getContext("2d");
+    fundoFolhaCanvas(ctx, p, imagemMarca);
+    paginas.push(tela);
+    y = topo;
+  };
+  novaPagina();
+  for (const item of itens) {
+    const necessario = (item.antes || 0) + item.altura + (item.depois || 0);
+    if (y + necessario > limiteInferior && y > topo) novaPagina();
+    y += item.antes || 0;
+    if (item.tipo === "logo") {
+      desenharImagemContida(ctx, logo, FOLHA_LARGURA / 2,
+        y + (item.altura - 42) / 2, 470, 255, 1);
+    } else if (item.tipo === "texto") {
+      ctx.save();
+      ctx.font = item.fonte; ctx.fillStyle = item.cor;
+      ctx.textBaseline = "top";
+      try { ctx.letterSpacing = item.espacamento; } catch (_) { /* sem suporte */ }
+      ctx.textAlign = item.centro ? "center" : "left";
+      ctx.fillText(item.texto, item.centro ? FOLHA_LARGURA / 2 : margemX,
+        y + (item.altura - parseInt(item.fonte.match(/(\d+)px/)[1], 10)) / 2);
+      ctx.restore();
+    }
+    y += item.altura + (item.depois || 0);
+  }
+  return paginas;
+}
+function canvasParaJpeg(tela) {
+  return new Promise((resolve, reject) => {
+    tela.toBlob(blob => {
+      if (!blob) { reject(new Error("canvas vazio")); return; }
+      blob.arrayBuffer().then(resolve, reject);
+    }, "image/jpeg", 0.92);
+  });
+}
+/* PDF mínimo com uma imagem JPEG por página A4, sem biblioteca externa. */
+function montarPdfImagens(jpegs) {
+  const codificador = new TextEncoder();
+  const partes = [];
+  let tamanho = 0;
+  const empurrar = dados => {
+    const bytes = typeof dados === "string" ? codificador.encode(dados) : dados;
+    partes.push(bytes); tamanho += bytes.length;
+  };
+  const objetos = [];
+  const objeto = (numero, conteudo) => {
+    objetos[numero] = tamanho;
+    empurrar(numero + " 0 obj\n");
+    if (typeof conteudo === "function") conteudo(); else empurrar(conteudo);
+    empurrar("\nendobj\n");
+  };
+  empurrar("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  const totalObjetos = 2 + jpegs.length * 3;
+  objeto(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  objeto(2, "<< /Type /Pages /Count " + jpegs.length + " /Kids ["
+    + jpegs.map((_, i) => (3 + i * 3) + " 0 R").join(" ") + "] >>");
+  jpegs.forEach((jpeg, i) => {
+    const pagina = 3 + i * 3, conteudo = pagina + 1, imagem = pagina + 2;
+    objeto(pagina, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] "
+      + "/Resources << /XObject << /Folha " + imagem + " 0 R >> >> "
+      + "/Contents " + conteudo + " 0 R >>");
+    const desenho = "q 595.28 0 0 841.89 0 0 cm /Folha Do Q";
+    objeto(conteudo, "<< /Length " + desenho.length + " >>\nstream\n"
+      + desenho + "\nendstream");
+    objeto(imagem, () => {
+      empurrar("<< /Type /XObject /Subtype /Image /Width " + FOLHA_LARGURA
+        + " /Height " + FOLHA_ALTURA + " /ColorSpace /DeviceRGB "
+        + "/BitsPerComponent 8 /Filter /DCTDecode /Length " + jpeg.byteLength
+        + " >>\nstream\n");
+      empurrar(new Uint8Array(jpeg));
+      empurrar("\nendstream");
+    });
+  });
+  const inicioXref = tamanho;
+  empurrar("xref\n0 " + (totalObjetos + 1) + "\n");
+  empurrar("0000000000 65535 f \n");
+  for (let numero = 1; numero <= totalObjetos; numero++) {
+    empurrar(String(objetos[numero]).padStart(10, "0") + " 00000 n \n");
+  }
+  empurrar("trailer\n<< /Size " + (totalObjetos + 1)
+    + " /Root 1 0 R >>\nstartxref\n" + inicioXref + "\n%%EOF\n");
+  return new Blob(partes, { type: "application/pdf" });
+}
+async function baixarPdfDocumento(doc) {
+  try {
+    recado("Gerando o PDF fiel à prévia...");
+    const paginas = await montarPaginasDocumentoCanvas(doc);
+    const jpegs = [];
+    for (const pagina of paginas) jpegs.push(await canvasParaJpeg(pagina));
+    const blob = montarPdfImagens(jpegs);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = nomeArquivoDocumento(doc).replace(/\.txt$/, ".pdf");
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    recado("PDF baixado com logo, layout, arabesco e marca d'água.");
+  } catch (_) {
+    recado("Não consegui gerar o PDF neste aparelho. Tente o botão Imprimir.");
+  }
+}
 function imprimirDocumento(doc) {
   const janela = window.open("", "_blank");
   if (!janela) {
@@ -2498,11 +2798,12 @@ function imprimirDocumento(doc) {
   janela.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
     <title>${esc(doc.modeloTitulo)}${doc.referencia ? " - " + esc(doc.referencia) : ""}</title>
     <style>
-      body{font-family:Georgia,serif;color:#1d2430;margin:0;background:#fff;
-        -webkit-print-color-adjust:exact;print-color-adjust:exact}
-      .folha{position:relative;overflow:hidden;max-width:760px;margin:28px auto;
-        padding:54px 58px;border:3px double #c9a227;background:#fffdf7;
-        min-height:900px;box-sizing:border-box}
+      @page{size:A4;margin:0}
+      *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+      body{font-family:Georgia,serif;color:#1d2430;margin:0;background:#fff}
+      .folha{position:relative;overflow:hidden;width:210mm;min-height:296mm;margin:0 auto;
+        padding:18mm 17mm;border:3px double #c9a227;background:#fffdf7;
+        box-sizing:border-box}
       .folha-layout-certificado{border:6px double #c9a227;outline:2px solid #12294d;
         outline-offset:-16px;background:#fffaf0}
       .folha-layout-moderno{border:1px solid #12294d;border-top:22px solid #12294d;
@@ -2542,7 +2843,7 @@ function imprimirDocumento(doc) {
       .folha-layout-neutro-minimalista .igreja,.folha-layout-neutro-minimalista .titulo,
       .folha-layout-limpo .igreja,.folha-layout-limpo .titulo{color:#3c434c}
       .vazia{height:14px}
-      @media print{body{margin:0}.folha{margin:0;max-width:none;min-height:auto}}
+      @media print{body{margin:0}.folha{margin:0;width:210mm;min-height:296mm}}
     </style></head><body><main class="folha ${imagens.classes}">${imagens.fundo}
     <div class="folha-conteudo">${imagens.topo}${linhas}</div></main></body></html>`);
   janela.document.close(); janela.focus();
@@ -2609,6 +2910,12 @@ $("form-documento").addEventListener("submit", ev => {
   recado(doc.modeloTitulo + " emitido e guardado no histórico.");
 });
 $("botao-imprimir-documento").addEventListener("click", () => {
+  if (!ehPastoral()) return;
+  const doc = documentoAtualParaSaida();
+  if (!doc.texto) { recado("Preencha o documento antes de gerar o PDF."); return; }
+  baixarPdfDocumento(doc);
+});
+$("botao-imprimir-folha-documento").addEventListener("click", () => {
   if (!ehPastoral()) return;
   const doc = documentoAtualParaSaida();
   if (!doc.texto) { recado("Preencha o documento antes de imprimir."); return; }
@@ -2731,11 +3038,13 @@ $("lista-documentos").addEventListener("click", ev => {
   if (!ehPastoral()) return;
   const abrir = ev.target.closest("button[data-documento-abrir]");
   const imprimir = ev.target.closest("button[data-documento-imprimir]");
+  const imprimirFolha = ev.target.closest("button[data-documento-imprimir-folha]");
   const baixar = ev.target.closest("button[data-documento-baixar]");
   const excluir = ev.target.closest("button[data-documento-excluir]");
-  const botao = abrir || imprimir || baixar || excluir;
+  const botao = abrir || imprimir || imprimirFolha || baixar || excluir;
   if (!botao) return;
   const id = botao.dataset.documentoAbrir || botao.dataset.documentoImprimir
+    || botao.dataset.documentoImprimirFolha
     || botao.dataset.documentoBaixar || botao.dataset.documentoExcluir;
   const doc = documentosDaIgreja().find(item => item.id === id);
   if (!doc) return;
@@ -2754,6 +3063,8 @@ $("lista-documentos").addEventListener("click", ev => {
     $("form-documento").scrollIntoView({ behavior: "smooth", block: "start" });
     recado("Documento aberto na prévia: " + doc.modeloTitulo + ".");
   } else if (imprimir) {
+    baixarPdfDocumento(doc);
+  } else if (imprimirFolha) {
     imprimirDocumento(doc);
   } else if (baixar) {
     baixarTextoDocumento(doc);

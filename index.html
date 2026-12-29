@@ -471,8 +471,8 @@
       <h2>📄 Documentos da igreja</h2>
       <p class="nota">Só a área <strong>Pastoral</strong> vê e emite documentos.
         Escolha o modelo, preencha os campos, confira a prévia, ajuste o texto
-        se precisar, emita para guardar no histórico, imprima ou salve em PDF
-        pelo navegador, ou baixe o texto. Neste teste, o histórico fica guardado
+        se precisar, emita para guardar no histórico, baixe o PDF fiel à
+        prévia, imprima, ou baixe o texto. Neste teste, o histórico fica guardado
         só neste aparelho.</p>
 
       <form id="form-documento" class="bloco">
@@ -558,9 +558,10 @@
               <strong id="documento-marca-intensidade-valor">12%</strong>
             </span>
           </label>
-          <p class="nota">A escolha vale para este documento: a prévia, a
-            impressão ou PDF e o histórico mostram cabeçalho, rodapé, marca
-            central, logo, layout e arabesco do jeito escolhido.</p>
+          <p class="nota">A escolha vale para este documento: a prévia, o
+            PDF baixado, a impressão e o histórico mostram cabeçalho, rodapé,
+            marca central, logo, layout e arabesco do jeito escolhido. O PDF
+            é gerado no próprio app, com tudo dentro do arquivo.</p>
         </div>
 
         <div id="documento-campos" class="documento-campos"></div>
@@ -578,7 +579,8 @@
         <p id="documento-erro" class="erro" role="alert" hidden></p>
         <div class="acoes">
           <button class="botao principal" type="submit" id="botao-emitir-documento">Emitir e guardar no histórico</button>
-          <button class="botao dourado" type="button" id="botao-imprimir-documento">Imprimir ou salvar PDF</button>
+          <button class="botao dourado" type="button" id="botao-imprimir-documento">Baixar PDF fiel à prévia</button>
+          <button class="botao claro" type="button" id="botao-imprimir-folha-documento">Imprimir</button>
           <button class="botao claro" type="button" id="botao-baixar-documento">Baixar texto</button>
           <button class="botao claro" type="button" id="botao-refazer-documento">Refazer prévia pelos campos</button>
         </div>
@@ -587,7 +589,8 @@
       <div class="bloco">
         <h3>Histórico de documentos emitidos</h3>
         <p class="nota">Documentos emitidos neste teste, guardados só neste aparelho.
-          Abra um documento para conferir, imprimir de novo ou baixar o texto.</p>
+          Abra um documento para conferir, baixar o PDF fiel à prévia,
+        imprimir de novo ou baixar o texto.</p>
         <div class="filtros documento-filtros">
           <input id="documento-busca" type="search"
             placeholder="Buscar no histórico por modelo, nome ou texto...">
