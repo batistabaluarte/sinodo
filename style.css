@@ -190,3 +190,27 @@ a.botao{display:inline-block}
 .plano-cartao .plano-valor{color:var(--azul);font-weight:900;font-size:1.12rem}
 .plano-cartao .plano-valor span{color:var(--suave);font-weight:600;font-size:.85rem}
 @media (max-width:480px){.planos{grid-template-columns:1fr}}
+
+/* Documentos da igreja (só Pastoral) */
+.documento-campos{display:grid;grid-template-columns:1fr 1fr;gap:.2rem .9rem}
+.documento-campos label{margin:.45rem 0}
+.documento-campo-largo{grid-column:1/-1}
+.documento-previa-bloco{margin-top:1rem}
+.documento-previa{background:#fffdf7;border:3px double var(--dourado);border-radius:8px;
+  padding:1.6rem 1.4rem;font-family:Georgia,serif;min-height:320px;
+  box-shadow:0 4px 18px rgba(18,41,77,.08)}
+.documento-previa p{font-size:1rem;line-height:1.65;margin:0 0 .75rem;white-space:pre-wrap}
+.documento-previa .documento-igreja{text-align:center;color:var(--azul);
+  font-weight:800;letter-spacing:.06em}
+.documento-previa .documento-titulo{text-align:center;color:var(--azul);
+  font-weight:800;letter-spacing:.1em;font-size:1.25rem;margin:.5rem 0 1.3rem}
+.documento-linha-vazia{height:.8rem}
+#documento-texto{font-family:Georgia,serif;line-height:1.55;background:#fffdf7}
+.documento-filtros{grid-template-columns:1fr}
+#lista-documentos li{align-items:flex-start}
+@media (max-width:640px){
+  .documento-campos{grid-template-columns:1fr}
+  .documento-previa{padding:1.2rem 1rem}
+  #lista-documentos li{flex-direction:column}
+  #lista-documentos .item-acoes{justify-content:flex-start}
+}

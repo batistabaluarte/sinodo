@@ -47,7 +47,7 @@ const TELAS_COMUNIDADE = ["inicio", "mural", "avisos", "eventos", "oracao",
   "devocional", "podcast", "dizimo", "ficha"];
 function areaDoTipo(tipo) {
   return { financeiro: ["painel", "lancamentos", "relatorio"],
-           administrativo: ["acesso", ...TELAS_COMUNIDADE],
+           administrativo: ["acesso", "documentos", ...TELAS_COMUNIDADE],
            membro: [...TELAS_COMUNIDADE] }[tipo] || [];
 }
 /* Aniversário: quem faz aniversário hoje (29/02 celebra em 28/02 fora de bissexto). */
@@ -256,6 +256,506 @@ function marcarEpisodioDaSemana(igreja, episodioId) {
   (igreja.podcasts || []).forEach(e => { e.semana = e.id === episodioId; });
   return episodioDaSemana(igreja);
 }
+/* Documentos da igreja (Junio, 29/12/2026): sessão só da Pastoral,
+   com modelos editáveis para certificados, atas, instrumento, cartas,
+   declarações, ofício e convite oficial. Texto curto e direto, sem
+   travessão. Nenhum dado de pessoa real vem preenchido no modelo. */
+const MESES_DOCUMENTO = ["janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+function dataDocumentoExtenso(iso) {
+  const [ano, mes, dia] = String(iso || "").split("-").map(Number);
+  if (!ano || !mes || !dia || !MESES_DOCUMENTO[mes - 1]) return "";
+  return dia + " de " + MESES_DOCUMENTO[mes - 1] + " de " + ano;
+}
+function dataDocumentoBR(iso) {
+  return iso ? String(iso).split("-").reverse().join("/") : "";
+}
+const campoDoc = (chave, rotulo, tipo, obrigatorio, placeholder, opcoes) => ({
+  chave, rotulo, tipo: tipo || "text", obrigatorio: !!obrigatorio,
+  placeholder: placeholder || "", opcoes: opcoes || null
+});
+const campoIgrejaDoc = () => campoDoc("igreja", "Nome da igreja", "text", true, "Nome completo da igreja");
+const campoCidadeDoc = () => campoDoc("cidade", "Cidade e UF", "text", true, "Ex.: Belo Horizonte/MG");
+const campoEmissaoDoc = () => campoDoc("dataEmissao", "Data de emissão", "date", true);
+const campoPastorDoc = () => campoDoc("pastor", "Pastor responsável", "text", true, "Nome do pastor");
+const campoSecretariaDoc = () => campoDoc("secretaria", "Secretaria (opcional)", "text", false, "Nome de quem assina pela secretaria");
+const valorDoc = (dados, chave, alternativa) =>
+  String((dados && dados[chave]) || "").trim() || alternativa || "";
+const dataDoc = (dados, chave, alternativa) =>
+  dataDocumentoExtenso(valorDoc(dados, chave)) || alternativa || "";
+const trechoDoc = (condicao, texto) => condicao ? texto : "";
+function cabecalhoDoc(dados, titulo) {
+  return [valorDoc(dados, "igreja", "[nome da igreja]").toUpperCase(),
+    titulo.toUpperCase(), ""];
+}
+function fechoDoc(dados, assinaturas) {
+  const cidade = valorDoc(dados, "cidade", "[cidade/UF]");
+  const data = dataDoc(dados, "dataEmissao", "[data de emissão]");
+  const linhas = ["", cidade + ", " + data + ".", ""];
+  (assinaturas || []).filter(Boolean).forEach((assinatura, indice) => {
+    if (indice) linhas.push("");
+    linhas.push("________________________________________");
+    linhas.push(assinatura.nome || "[assinatura]");
+    if (assinatura.cargo) linhas.push(assinatura.cargo);
+  });
+  return linhas;
+}
+const assinaturaPastorDoc = dados => ({
+  nome: valorDoc(dados, "pastor", "[pastor responsável]"),
+  cargo: valorDoc(dados, "cargoPastor", "Pastor responsável")
+});
+const assinaturaSecretariaDoc = dados => valorDoc(dados, "secretaria")
+  ? { nome: valorDoc(dados, "secretaria"), cargo: "Secretaria" } : null;
+
+const MODELOS_DOCUMENTO = [
+  {
+    id: "certificado-batismo", titulo: "Certificado de batismo",
+    descricao: "Para entregar a quem foi batizado nas águas.",
+    referencia: "nome",
+    campos: [
+      campoDoc("nome", "Nome de quem foi batizado", "text", true, "Nome completo"),
+      campoDoc("nascimento", "Data de nascimento (opcional)", "date"),
+      campoDoc("dataBatismo", "Data do batismo", "date", true),
+      campoDoc("localBatismo", "Local do batismo", "text", false, "Ex.: templo da igreja"),
+      campoDoc("versiculo", "Versículo (opcional)", "text", false, "Ex.: Marcos 16:16"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(), campoPastorDoc(),
+      campoDoc("cargoPastor", "Cargo do pastor", "text", false, "Ex.: Pastor presidente"),
+      campoSecretariaDoc()
+    ],
+    gerar(dados) {
+      const nome = valorDoc(dados, "nome", "[nome]");
+      const igreja = valorDoc(dados, "igreja", "[nome da igreja]");
+      const nascimento = dataDoc(dados, "nascimento");
+      const local = valorDoc(dados, "localBatismo");
+      return [...cabecalhoDoc(dados, "Certificado de batismo"),
+        "Certificamos que " + nome
+          + trechoDoc(nascimento, ", nascido(a) em " + nascimento + ",")
+          + " foi batizado(a) nas águas em "
+          + dataDoc(dados, "dataBatismo", "[data do batismo]")
+          + trechoDoc(local, ", em " + local)
+          + ", em nome do Pai, do Filho e do Espírito Santo, na " + igreja + ".",
+        "",
+        "Recebemos esta vida com alegria na comunhão da igreja e oramos para que permaneça firme na fé, na Palavra e no serviço ao Senhor.",
+        trechoDoc(valorDoc(dados, "versiculo"), "\n" + valorDoc(dados, "versiculo")),
+        ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
+    }
+  },
+  {
+    id: "certificado-membro", titulo: "Certificado de membro",
+    descricao: "Para comprovar a recepção de uma pessoa como membro da igreja.",
+    referencia: "nome",
+    campos: [
+      campoDoc("nome", "Nome do membro", "text", true, "Nome completo"),
+      campoDoc("dataAdmissao", "Data de admissão", "date", true),
+      campoDoc("formaAdmissao", "Forma de admissão", "select", true, "", ["Batismo", "Transferência", "Profissão de fé", "Aclamação", "Reconciliação"]),
+      campoDoc("congregacao", "Congregação ou unidade (opcional)", "text", false, "Ex.: Sede"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(), campoPastorDoc(),
+      campoDoc("cargoPastor", "Cargo do pastor", "text", false, "Ex.: Pastor presidente"),
+      campoSecretariaDoc()
+    ],
+    gerar(dados) {
+      const nome = valorDoc(dados, "nome", "[nome]");
+      const igreja = valorDoc(dados, "igreja", "[nome da igreja]");
+      const congregacao = valorDoc(dados, "congregacao");
+      return [...cabecalhoDoc(dados, "Certificado de membro"),
+        "Certificamos que " + nome + " foi recebido(a) como membro da " + igreja
+          + trechoDoc(congregacao, ", congregação " + congregacao)
+          + ", em " + dataDoc(dados, "dataAdmissao", "[data de admissão]")
+          + ", por " + valorDoc(dados, "formaAdmissao", "[forma de admissão]").toLowerCase() + ".",
+        "",
+        "Que o Senhor fortaleça esta vida na comunhão, na santidade e no serviço à igreja.",
+        ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
+    }
+  },
+  {
+    id: "certificado-apresentacao-crianca", titulo: "Certificado de apresentação de criança",
+    descricao: "Para a apresentação e consagração de criança diante da igreja.",
+    referencia: "nome",
+    campos: [
+      campoDoc("nome", "Nome da criança", "text", true, "Nome completo da criança"),
+      campoDoc("nascimento", "Data de nascimento (opcional)", "date"),
+      campoDoc("pai", "Nome do pai (opcional)", "text", false, "Nome do pai"),
+      campoDoc("mae", "Nome da mãe (opcional)", "text", false, "Nome da mãe"),
+      campoDoc("dataApresentacao", "Data da apresentação", "date", true),
+      campoDoc("versiculo", "Versículo (opcional)", "text", false, "Ex.: Lucas 2:22"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(), campoPastorDoc(),
+      campoDoc("cargoPastor", "Cargo do pastor", "text", false, "Ex.: Pastor presidente"),
+      campoSecretariaDoc()
+    ],
+    gerar(dados) {
+      const nome = valorDoc(dados, "nome", "[nome da criança]");
+      const igreja = valorDoc(dados, "igreja", "[nome da igreja]");
+      const nascimento = dataDoc(dados, "nascimento");
+      const pai = valorDoc(dados, "pai"), mae = valorDoc(dados, "mae");
+      const pais = pai && mae ? pai + " e " + mae : pai || mae;
+      return [...cabecalhoDoc(dados, "Certificado de apresentação de criança"),
+        "Certificamos que " + nome
+          + trechoDoc(nascimento, ", nascido(a) em " + nascimento)
+          + trechoDoc(pais, ", filho(a) de " + pais + ",")
+          + trechoDoc(nascimento && !pais, ",")
+          + " foi apresentado(a) e consagrado(a) ao Senhor em "
+          + dataDoc(dados, "dataApresentacao", "[data da apresentação]")
+          + ", na " + igreja + ".",
+        "",
+        "A igreja orou por esta criança e por sua família, pedindo a bênção, a proteção e a direção de Deus em cada etapa da vida.",
+        trechoDoc(valorDoc(dados, "versiculo"), "\n" + valorDoc(dados, "versiculo")),
+        ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
+    }
+  },
+  {
+    id: "ata-reuniao", titulo: "Ata de reunião",
+    descricao: "Para registrar reunião de liderança, ministério ou diretoria.",
+    referencia: "numeroAta",
+    campos: [
+      campoDoc("numeroAta", "Número da ata (opcional)", "text", false, "Ex.: 01/2026"),
+      campoDoc("dataReuniao", "Data da reunião", "date", true),
+      campoDoc("horaInicio", "Hora de início", "time", false),
+      campoDoc("horaFim", "Hora de encerramento (opcional)", "time"),
+      campoDoc("local", "Local", "text", false, "Ex.: sala da secretaria"),
+      campoDoc("presidente", "Presidente da reunião", "text", true, "Nome de quem presidiu"),
+      campoDoc("secretario", "Secretário(a) da reunião", "text", true, "Nome de quem lavrou a ata"),
+      campoDoc("presentes", "Presentes", "textarea", false, "Um nome por linha"),
+      campoDoc("pauta", "Pauta", "textarea", true, "Assuntos tratados, um por linha"),
+      campoDoc("deliberacoes", "Deliberações e decisões", "textarea", true, "O que foi decidido, um item por linha"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(), campoPastorDoc()
+    ],
+    gerar(dados) {
+      const numero = valorDoc(dados, "numeroAta");
+      const igreja = valorDoc(dados, "igreja", "[nome da igreja]");
+      const hora = valorDoc(dados, "horaInicio");
+      const local = valorDoc(dados, "local");
+      return [...cabecalhoDoc(dados, "Ata de reunião" + trechoDoc(numero, " nº " + numero)),
+        "Aos " + dataDoc(dados, "dataReuniao", "[data da reunião]")
+          + trechoDoc(hora, ", às " + hora)
+          + trechoDoc(local, ", em " + local)
+          + ", reuniu-se a liderança da " + igreja
+          + ", sob a presidência de " + valorDoc(dados, "presidente", "[presidente]")
+          + ", com a secretaria de " + valorDoc(dados, "secretario", "[secretário(a)]") + ".",
+        trechoDoc(valorDoc(dados, "presentes"), "\nPresentes:\n" + valorDoc(dados, "presentes")),
+        "",
+        "Pauta:",
+        valorDoc(dados, "pauta", "[pauta]"),
+        "",
+        "Deliberações e decisões:",
+        valorDoc(dados, "deliberacoes", "[deliberações]"),
+        "",
+        "Nada mais havendo a tratar, a reunião foi encerrada"
+          + trechoDoc(valorDoc(dados, "horaFim"), " às " + valorDoc(dados, "horaFim"))
+          + ", com oração. Eu, " + valorDoc(dados, "secretario", "[secretário(a)]")
+          + ", lavrei a presente ata, que segue assinada.",
+        ...fechoDoc(dados, [
+          { nome: valorDoc(dados, "presidente", "[presidente]"), cargo: "Presidente da reunião" },
+          { nome: valorDoc(dados, "secretario", "[secretário(a)]"), cargo: "Secretário(a) da reunião" },
+          assinaturaPastorDoc(dados)])];
+    }
+  },
+  {
+    id: "ata-assembleia", titulo: "Ata de assembleia",
+    descricao: "Para assembleia ordinária ou extraordinária da igreja.",
+    referencia: "numeroAta",
+    campos: [
+      campoDoc("numeroAta", "Número da ata (opcional)", "text", false, "Ex.: 01/2026"),
+      campoDoc("tipoAssembleia", "Tipo de assembleia", "select", true, "", ["Ordinária", "Extraordinária"]),
+      campoDoc("dataAssembleia", "Data da assembleia", "date", true),
+      campoDoc("horaInicio", "Hora de início", "time", false),
+      campoDoc("horaFim", "Hora de encerramento (opcional)", "time"),
+      campoDoc("local", "Local", "text", false, "Ex.: templo da igreja"),
+      campoDoc("presidente", "Presidente da assembleia", "text", true, "Nome de quem presidiu"),
+      campoDoc("secretario", "Secretário(a) da assembleia", "text", true, "Nome de quem lavrou a ata"),
+      campoDoc("quorum", "Quórum e presença (opcional)", "text", false, "Ex.: 42 membros presentes"),
+      campoDoc("presentes", "Presentes (opcional)", "textarea", false, "Um nome por linha, ou remeta à lista de presença"),
+      campoDoc("pauta", "Pauta e ordem do dia", "textarea", true, "Assuntos tratados, um por linha"),
+      campoDoc("deliberacoes", "Deliberações, votações e resultados", "textarea", true, "Decisões e resultados, um item por linha"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(), campoPastorDoc()
+    ],
+    gerar(dados) {
+      const numero = valorDoc(dados, "numeroAta");
+      const igreja = valorDoc(dados, "igreja", "[nome da igreja]");
+      const tipo = valorDoc(dados, "tipoAssembleia", "[tipo]").toLowerCase();
+      const hora = valorDoc(dados, "horaInicio");
+      const local = valorDoc(dados, "local");
+      return [...cabecalhoDoc(dados, "Ata de assembleia " + tipo + trechoDoc(numero, " nº " + numero)),
+        "Aos " + dataDoc(dados, "dataAssembleia", "[data da assembleia]")
+          + trechoDoc(hora, ", às " + hora)
+          + trechoDoc(local, ", em " + local)
+          + ", reuniu-se em assembleia " + tipo + " a " + igreja
+          + ", sob a presidência de " + valorDoc(dados, "presidente", "[presidente]")
+          + ", com a secretaria de " + valorDoc(dados, "secretario", "[secretário(a)]") + ".",
+        trechoDoc(valorDoc(dados, "quorum"), "\nPresença e quórum: " + valorDoc(dados, "quorum") + "."),
+        trechoDoc(valorDoc(dados, "presentes"), "\nPresentes:\n" + valorDoc(dados, "presentes")),
+        "",
+        "Pauta e ordem do dia:",
+        valorDoc(dados, "pauta", "[pauta]"),
+        "",
+        "Deliberações, votações e resultados:",
+        valorDoc(dados, "deliberacoes", "[deliberações]"),
+        "",
+        "Nada mais havendo a tratar, a assembleia foi encerrada"
+          + trechoDoc(valorDoc(dados, "horaFim"), " às " + valorDoc(dados, "horaFim"))
+          + ", com oração. Eu, " + valorDoc(dados, "secretario", "[secretário(a)]")
+          + ", lavrei a presente ata, que segue assinada.",
+        ...fechoDoc(dados, [
+          { nome: valorDoc(dados, "presidente", "[presidente]"), cargo: "Presidente da assembleia" },
+          { nome: valorDoc(dados, "secretario", "[secretário(a)]"), cargo: "Secretário(a) da assembleia" },
+          assinaturaPastorDoc(dados)])];
+    }
+  },
+  {
+    id: "instrumento-nomeacao-posse", titulo: "Instrumento de nomeação ou posse",
+    descricao: "Para nomear ou dar posse a líder, obreiro ou responsável por área.",
+    referencia: "nome",
+    campos: [
+      campoDoc("nome", "Nome da pessoa", "text", true, "Nome completo"),
+      campoDoc("cargo", "Cargo ou função", "text", true, "Ex.: líder do ministério de louvor"),
+      campoDoc("area", "Área, ministério ou congregação (opcional)", "text", false, "Ex.: Sede"),
+      campoDoc("dataInicio", "Data de início ou posse", "date", true),
+      campoDoc("periodo", "Período ou validade (opcional)", "text", false, "Ex.: 1 ano, renovável"),
+      campoDoc("atribuicoes", "Atribuições (opcional)", "textarea", false, "Responsabilidades da função, uma por linha"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(), campoPastorDoc(),
+      campoDoc("cargoPastor", "Cargo do pastor", "text", false, "Ex.: Pastor presidente"),
+      campoSecretariaDoc()
+    ],
+    gerar(dados) {
+      const nome = valorDoc(dados, "nome", "[nome]");
+      const igreja = valorDoc(dados, "igreja", "[nome da igreja]");
+      const area = valorDoc(dados, "area");
+      const periodo = valorDoc(dados, "periodo");
+      return [...cabecalhoDoc(dados, "Instrumento de nomeação e posse"),
+        "Pelo presente instrumento, a " + igreja + " nomeia e dá posse a " + nome
+          + " na função de " + valorDoc(dados, "cargo", "[cargo ou função]")
+          + trechoDoc(area, ", na área de " + area)
+          + ", a partir de " + dataDoc(dados, "dataInicio", "[data de início]")
+          + trechoDoc(periodo, ", pelo período de " + periodo) + ".",
+        trechoDoc(valorDoc(dados, "atribuicoes"), "\nAtribuições:\n" + valorDoc(dados, "atribuicoes")),
+        "",
+        "A pessoa nomeada assume o compromisso de servir com fidelidade, zelo e submissão à Palavra de Deus e à liderança da igreja.",
+        ...fechoDoc(dados, [assinaturaPastorDoc(dados),
+          { nome, cargo: valorDoc(dados, "cargo", "[cargo ou função]") },
+          assinaturaSecretariaDoc(dados)])];
+    }
+  },
+  {
+    id: "carta-recomendacao", titulo: "Carta de recomendação",
+    descricao: "Para recomendar uma pessoa a outra igreja ou instituição.",
+    referencia: "nome",
+    campos: [
+      campoDoc("nome", "Nome da pessoa recomendada", "text", true, "Nome completo"),
+      campoDoc("destinatario", "Destinatário", "text", false, "Ex.: à igreja ou instituição de destino"),
+      campoDoc("tempoMembro", "Tempo de membro ou serviço (opcional)", "text", false, "Ex.: membro desde 2020"),
+      campoDoc("qualidades", "Testemunho e qualidades", "textarea", true, "Caráter, serviço e dons observados"),
+      campoDoc("motivo", "Motivo da recomendação (opcional)", "textarea", false, "Para que a carta será usada"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(), campoPastorDoc(),
+      campoDoc("cargoPastor", "Cargo do pastor", "text", false, "Ex.: Pastor presidente"),
+      campoSecretariaDoc()
+    ],
+    gerar(dados) {
+      const nome = valorDoc(dados, "nome", "[nome]");
+      const igreja = valorDoc(dados, "igreja", "[nome da igreja]");
+      const destinatario = valorDoc(dados, "destinatario");
+      const tempo = valorDoc(dados, "tempoMembro");
+      return [...cabecalhoDoc(dados, "Carta de recomendação"),
+        trechoDoc(destinatario, destinatario + "\n"),
+        "Graça e Paz!",
+        "",
+        "Apresentamos e recomendamos " + nome
+          + trechoDoc(tempo, ", " + tempo)
+          + ", da " + igreja + ".",
+        "",
+        valorDoc(dados, "qualidades", "[testemunho e qualidades]"),
+        trechoDoc(valorDoc(dados, "motivo"), "\n" + valorDoc(dados, "motivo")),
+        "",
+        "Pedimos que esta vida seja recebida com amor e confiança. Estamos à disposição para qualquer esclarecimento.",
+        ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
+    }
+  },
+  {
+    id: "carta-transferencia", titulo: "Carta de transferência",
+    descricao: "Para transferir um membro para outra igreja.",
+    referencia: "nome",
+    campos: [
+      campoDoc("nome", "Nome do membro", "text", true, "Nome completo"),
+      campoDoc("igrejaDestino", "Igreja de destino", "text", true, "Nome da igreja que vai receber"),
+      campoDoc("cidadeDestino", "Cidade da igreja de destino (opcional)", "text", false, "Ex.: Belo Horizonte/MG"),
+      campoDoc("dataAdmissao", "Membro desde (opcional)", "date"),
+      campoDoc("situacao", "Situação do membro", "select", true, "", ["Em comunhão", "Em comunhão e em atividade", "Com observações abaixo"]),
+      campoDoc("observacoes", "Observações (opcional)", "textarea", false, "Ministério exercido ou outra informação útil"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(), campoPastorDoc(),
+      campoDoc("cargoPastor", "Cargo do pastor", "text", false, "Ex.: Pastor presidente"),
+      campoSecretariaDoc()
+    ],
+    gerar(dados) {
+      const nome = valorDoc(dados, "nome", "[nome]");
+      const igreja = valorDoc(dados, "igreja", "[nome da igreja]");
+      const destino = valorDoc(dados, "igrejaDestino", "[igreja de destino]");
+      const cidadeDestino = valorDoc(dados, "cidadeDestino");
+      const desde = dataDoc(dados, "dataAdmissao");
+      return [...cabecalhoDoc(dados, "Carta de transferência"),
+        "À " + destino + trechoDoc(cidadeDestino, ", " + cidadeDestino) + ".",
+        "",
+        "Graça e Paz!",
+        "",
+        "Transferimos para essa igreja o(a) irmão(ã) " + nome
+          + trechoDoc(desde, ", membro da " + igreja + " desde " + desde)
+          + ", atualmente " + valorDoc(dados, "situacao", "[situação]").toLowerCase() + ".",
+        trechoDoc(valorDoc(dados, "observacoes"), "\n" + valorDoc(dados, "observacoes")),
+        "",
+        "Pedimos que seja recebido(a) com amor, cuidado pastoral e oportunidade de servir. Que Deus abençoe essa nova etapa.",
+        ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
+    }
+  },
+  {
+    id: "declaracao-membro", titulo: "Declaração de membro",
+    descricao: "Para declarar que uma pessoa é membro da igreja.",
+    referencia: "nome",
+    campos: [
+      campoDoc("nome", "Nome do membro", "text", true, "Nome completo"),
+      campoDoc("dataAdmissao", "Membro desde (opcional)", "date"),
+      campoDoc("congregacao", "Congregação ou unidade (opcional)", "text", false, "Ex.: Sede"),
+      campoDoc("situacao", "Situação", "select", true, "", ["Membro ativo", "Membro em comunhão", "Membro em atividade"]),
+      campoDoc("finalidade", "Finalidade (opcional)", "text", false, "Ex.: comprovação junto a instituição"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(), campoPastorDoc(),
+      campoDoc("cargoPastor", "Cargo do pastor", "text", false, "Ex.: Pastor presidente"),
+      campoSecretariaDoc()
+    ],
+    gerar(dados) {
+      const nome = valorDoc(dados, "nome", "[nome]");
+      const igreja = valorDoc(dados, "igreja", "[nome da igreja]");
+      const desde = dataDoc(dados, "dataAdmissao");
+      const congregacao = valorDoc(dados, "congregacao");
+      const finalidade = valorDoc(dados, "finalidade");
+      return [...cabecalhoDoc(dados, "Declaração de membro"),
+        "Declaramos, para os devidos fins"
+          + trechoDoc(finalidade, " de " + finalidade)
+          + ", que " + nome + " é "
+          + valorDoc(dados, "situacao", "[situação]").toLowerCase()
+          + " da " + igreja
+          + trechoDoc(congregacao, ", congregação " + congregacao)
+          + trechoDoc(desde, ", desde " + desde) + ".",
+        "",
+        "Por ser verdade, firmamos a presente declaração.",
+        ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
+    }
+  },
+  {
+    id: "declaracao-pastor", titulo: "Declaração de pastor",
+    descricao: "Para declarar o exercício pastoral de uma pessoa na igreja.",
+    referencia: "nome",
+    campos: [
+      campoDoc("nome", "Nome do pastor ou da pastora", "text", true, "Nome completo"),
+      campoDoc("cargo", "Cargo pastoral", "text", true, "Ex.: pastor presidente"),
+      campoDoc("dataInicio", "Exerce a função desde (opcional)", "date"),
+      campoDoc("documento", "Documento de identificação (opcional)", "text", false, "Somente se a finalidade exigir"),
+      campoDoc("finalidade", "Finalidade (opcional)", "text", false, "Ex.: comprovação junto a instituição"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(),
+      campoDoc("pastor", "Quem assina a declaração", "text", true, "Nome de quem assina"),
+      campoDoc("cargoPastor", "Cargo de quem assina", "text", false, "Ex.: Pastor presidente"),
+      campoSecretariaDoc()
+    ],
+    gerar(dados) {
+      const nome = valorDoc(dados, "nome", "[nome]");
+      const igreja = valorDoc(dados, "igreja", "[nome da igreja]");
+      const desde = dataDoc(dados, "dataInicio");
+      const documento = valorDoc(dados, "documento");
+      const finalidade = valorDoc(dados, "finalidade");
+      return [...cabecalhoDoc(dados, "Declaração de pastor"),
+        "Declaramos, para os devidos fins"
+          + trechoDoc(finalidade, " de " + finalidade)
+          + ", que " + nome
+          + trechoDoc(documento, ", documento " + documento)
+          + ", exerce a função de " + valorDoc(dados, "cargo", "[cargo pastoral]")
+          + " na " + igreja
+          + trechoDoc(desde, ", desde " + desde) + ".",
+        "",
+        "Por ser verdade, firmamos a presente declaração.",
+        ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
+    }
+  },
+  {
+    id: "oficio", titulo: "Ofício",
+    descricao: "Para comunicação oficial da igreja a pessoa ou instituição.",
+    referencia: "numeroOficio",
+    campos: [
+      campoDoc("numeroOficio", "Número do ofício (opcional)", "text", false, "Ex.: 01/2026"),
+      campoDoc("destinatario", "Destinatário", "text", true, "Nome da pessoa ou instituição"),
+      campoDoc("cargoDestinatario", "Cargo do destinatário (opcional)", "text", false, "Ex.: diretor, secretário, pastor"),
+      campoDoc("assunto", "Assunto", "text", true, "Resumo do assunto"),
+      campoDoc("texto", "Texto do ofício", "textarea", true, "Escreva o pedido ou comunicado"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(), campoPastorDoc(),
+      campoDoc("cargoPastor", "Cargo do pastor", "text", false, "Ex.: Pastor presidente"),
+      campoSecretariaDoc()
+    ],
+    gerar(dados) {
+      const numero = valorDoc(dados, "numeroOficio");
+      const cargo = valorDoc(dados, "cargoDestinatario");
+      return [...cabecalhoDoc(dados, "Ofício" + trechoDoc(numero, " nº " + numero)),
+        "A " + valorDoc(dados, "destinatario", "[destinatário]")
+          + trechoDoc(cargo, ", " + cargo) + ".",
+        "",
+        "Assunto: " + valorDoc(dados, "assunto", "[assunto]") + ".",
+        "",
+        "Graça e Paz!",
+        "",
+        valorDoc(dados, "texto", "[texto do ofício]"),
+        "",
+        "Agradecemos a atenção e ficamos à disposição.",
+        ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
+    }
+  },
+  {
+    id: "convite-oficial", titulo: "Convite oficial",
+    descricao: "Para convidar pessoa ou instituição para culto ou evento da igreja.",
+    referencia: "convidado",
+    campos: [
+      campoDoc("convidado", "Convidado", "text", true, "Nome da pessoa ou instituição"),
+      campoDoc("evento", "Evento", "text", true, "Ex.: culto de aniversário da igreja"),
+      campoDoc("dataEvento", "Data do evento", "date", true),
+      campoDoc("horaEvento", "Hora do evento", "time", false),
+      campoDoc("local", "Local", "text", false, "Ex.: templo da igreja"),
+      campoDoc("endereco", "Endereço (opcional)", "text", false, "Rua, número, bairro e cidade"),
+      campoDoc("mensagem", "Mensagem do convite (opcional)", "textarea", false, "Uma palavra de honra ao convidado"),
+      campoIgrejaDoc(), campoCidadeDoc(), campoEmissaoDoc(), campoPastorDoc(),
+      campoDoc("cargoPastor", "Cargo do pastor", "text", false, "Ex.: Pastor presidente"),
+      campoSecretariaDoc()
+    ],
+    gerar(dados) {
+      const igreja = valorDoc(dados, "igreja", "[nome da igreja]");
+      const hora = valorDoc(dados, "horaEvento");
+      const local = valorDoc(dados, "local");
+      const endereco = valorDoc(dados, "endereco");
+      return [...cabecalhoDoc(dados, "Convite oficial"),
+        "A " + valorDoc(dados, "convidado", "[convidado]") + ".",
+        "",
+        "Graça e Paz!",
+        "",
+        "A " + igreja + " tem a honra de convidar para "
+          + valorDoc(dados, "evento", "[evento]")
+          + ", no dia " + dataDoc(dados, "dataEvento", "[data do evento]")
+          + trechoDoc(hora, ", às " + hora)
+          + trechoDoc(local, ", em " + local)
+          + trechoDoc(endereco, ", " + endereco) + ".",
+        trechoDoc(valorDoc(dados, "mensagem"), "\n" + valorDoc(dados, "mensagem")),
+        "",
+        "Será uma alegria receber você e sua família. Contamos com a sua presença.",
+        ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
+    }
+  }
+];
+function modeloDocumento(id) {
+  return MODELOS_DOCUMENTO.find(modelo => modelo.id === id) || MODELOS_DOCUMENTO[0];
+}
+function montarDocumento(modeloId, dados) {
+  const modelo = modeloDocumento(modeloId);
+  const texto = modelo.gerar(dados || {})
+    .join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  return { modeloId: modelo.id, titulo: modelo.titulo,
+    referencia: valorDoc(dados, modelo.referencia), texto };
+}
+function camposFaltandoDocumento(modeloId, dados) {
+  return modeloDocumento(modeloId).campos
+    .filter(campo => campo.obrigatorio && !valorDoc(dados, campo.chave))
+    .map(campo => campo.rotulo);
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { pode, areaDoTipo, PLANOS, tipoPlano, valorPlano, rotuloPlano,
     planoAtivo, acessoLiberado, motivoBloqueio, situacaoPlano, diasEntreISO,
@@ -263,7 +763,9 @@ if (typeof module !== "undefined" && module.exports) {
     mesDe, doMes, somar, resumoMes, porCategoria, porUnidade,
     ultimosMeses, fmt, escaparCSV, gerarCSV, CATEGORIAS_ENTRADA, CATEGORIAS_SAIDA,
     fazAniversario, aniversariantesDoDia, aniversariantesDoMes, proximoEncontro, semAcento, buscar,
-    ordenarEpisodios, episodiosPublicados, episodioDaSemana, episodiosAnteriores, marcarEpisodioDaSemana };
+    ordenarEpisodios, episodiosPublicados, episodioDaSemana, episodiosAnteriores, marcarEpisodioDaSemana,
+    MODELOS_DOCUMENTO, modeloDocumento, montarDocumento, camposFaltandoDocumento,
+    dataDocumentoExtenso, dataDocumentoBR };
 }
 
 /* ---------- aplicativo no navegador ---------- */
@@ -446,6 +948,7 @@ function conteudoExemplo(estado) {
       descricao: "Este evento já passou e não aparece na lista.", exemplo: true }
   ];
   estado.notificacoes = estado.notificacoes || [];
+  estado.documentos = Array.isArray(estado.documentos) ? estado.documentos : [];
   estado.parabens = estado.parabens || [];
   estado.pedidos = estado.pedidos || [];
   if (!estado.pedidos.length) estado.pedidos = [
@@ -502,6 +1005,7 @@ function estadoInicial() {
     lancamentos: exemplos(),
     pedidos: [],
     postagens: [], avisos: [], eventos: [], notificacoes: [], parabens: [],
+    documentos: [],
     sessaoUsuarioId: null
   };
 }
@@ -680,6 +1184,10 @@ $("botao-sair").addEventListener("click", () => {
 
 /* ---------- navegação ---------- */
 function trocarTela(nome) {
+  const usuario = usuarioAtual();
+  if (nome === "documentos" && (!usuario || usuario.tipo !== "administrativo")) {
+    nome = usuario ? (areaDoTipo(usuario.tipo)[0] || "inicio") : "inicio";
+  }
   document.querySelectorAll(".menu button").forEach(b => b.classList.toggle("ativo", b.dataset.tela === nome));
   document.querySelectorAll("#conteudo-app > .tela").forEach(tela => { tela.hidden = true; });
   const alvo = $(nome === "acesso" ? "tela-acesso-usuarios" : "tela-" + nome);
@@ -701,7 +1209,7 @@ function atualizarTudo() {
   $("acoes-lancar").hidden = !pode(usuario.papel, "lancar");
   $("aviso-so-ver").hidden = pode(usuario.papel, "lancar");
   if (usuario.tipo === "financeiro") { desenharPainel(); desenharLista(); desenharRelatorio(); }
-  if (usuario.tipo === "administrativo") desenharAcesso();
+  if (usuario.tipo === "administrativo") { desenharAcesso(); desenharDocumentos(); }
   if (usuario.tipo !== "financeiro") desenharComunidade();
 }
 
@@ -1649,6 +2157,268 @@ $("lista-podcast-pastoral").addEventListener("click", async ev => {
   }
 });
 
+/* documentos da igreja: só Pastoral vê, emite e guarda no histórico.
+   Neste teste o histórico fica só neste aparelho, sem fingir envio. */
+let documentoModeloAtual = "";
+let documentoIgrejaAtual = "";
+let documentoValores = {};
+let documentoTextoEditado = false;
+function documentosDaIgreja() {
+  return daIgreja(estado.documentos).slice()
+    .sort((a, b) => String(b.emitidoEm || "").localeCompare(String(a.emitidoEm || "")));
+}
+function valoresPadraoDocumento() {
+  const igreja = igrejaAtual();
+  return { igreja: igreja ? igreja.nome : "", dataEmissao: hojeISO() };
+}
+function coletarValoresDocumento() {
+  document.querySelectorAll("[data-doc-campo]").forEach(campo => {
+    documentoValores[campo.dataset.docCampo] = campo.value;
+  });
+  return { ...documentoValores };
+}
+function desenharCamposDocumento(modelo) {
+  $("documento-descricao").textContent = modelo.descricao
+    + " Campos com * são obrigatórios para emitir.";
+  $("documento-campos").innerHTML = modelo.campos.map(campo => {
+    const valor = documentoValores[campo.chave] == null ? "" : documentoValores[campo.chave];
+    const rotulo = esc(campo.rotulo) + (campo.obrigatorio ? " *" : "");
+    if (campo.tipo === "textarea") {
+      return `<label class="documento-campo-largo">${rotulo}
+        <textarea data-doc-campo="${campo.chave}" rows="4"
+          ${campo.obrigatorio ? "required" : ""}
+          placeholder="${esc(campo.placeholder)}">${esc(valor)}</textarea></label>`;
+    }
+    if (campo.tipo === "select") {
+      return `<label>${rotulo}
+        <select data-doc-campo="${campo.chave}" ${campo.obrigatorio ? "required" : ""}>
+          <option value="">Escolha</option>
+          ${(campo.opcoes || []).map(opcao =>
+            `<option${opcao === valor ? " selected" : ""}>${esc(opcao)}</option>`).join("")}
+        </select></label>`;
+    }
+    return `<label>${rotulo}
+      <input data-doc-campo="${campo.chave}" type="${campo.tipo}"
+        value="${esc(valor)}" ${campo.obrigatorio ? "required" : ""}
+        placeholder="${esc(campo.placeholder)}"></label>`;
+  }).join("");
+}
+function atualizarPreviaDocumento(refazer) {
+  if (!ehPastoral()) return;
+  const modelo = modeloDocumento($("documento-modelo").value);
+  const valores = coletarValoresDocumento();
+  if (refazer || !documentoTextoEditado) {
+    $("documento-texto").value = montarDocumento(modelo.id, valores).texto;
+    if (refazer) documentoTextoEditado = false;
+  }
+  const linhas = $("documento-texto").value.split("\n");
+  $("documento-previa").innerHTML = linhas.map((linha, indice) => {
+    if (!linha.trim()) return `<div class="documento-linha-vazia"></div>`;
+    const classe = indice === 0 ? "documento-igreja"
+      : indice === 1 ? "documento-titulo" : "";
+    return `<p class="${classe}">${esc(linha)}</p>`;
+  }).join("");
+  $("documento-texto-nota").textContent = documentoTextoEditado
+    ? "Texto editado por você. Ele fica como está até tocar em Refazer prévia pelos campos."
+    : "Ao preencher os campos, a prévia é refeita. Se você editar o texto, ele fica como está até tocar em Refazer prévia pelos campos.";
+}
+function desenharHistoricoDocumentos() {
+  if (!ehPastoral()) return;
+  const busca = semAcento($("documento-busca").value.trim());
+  let lista = documentosDaIgreja();
+  if (busca) lista = lista.filter(doc => semAcento(
+    [doc.modeloTitulo, doc.referencia, doc.texto, doc.emitidoPor].join(" ")).includes(busca));
+  $("documentos-vazio").hidden = lista.length > 0;
+  $("documentos-vazio").textContent = busca
+    ? "Nenhum documento encontrado no histórico com essa busca."
+    : "Nenhum documento emitido ainda.";
+  $("lista-documentos").innerHTML = lista.map(doc => `<li>
+    <div class="info">
+      <div class="titulo">📄 ${esc(doc.modeloTitulo)}
+        ${doc.referencia ? "· " + esc(doc.referencia) : ""}</div>
+      <div class="detalhe">Emitido em ${dataBR(String(doc.emitidoEm || "").slice(0, 10))}
+        ${doc.dataEmissao ? " · data do documento: " + dataBR(doc.dataEmissao) : ""}
+        ${doc.emitidoPor ? "<br>Por " + esc(doc.emitidoPor) : ""}</div>
+    </div>
+    <div class="item-acoes">
+      <button type="button" data-documento-abrir="${doc.id}">Abrir</button>
+      <button type="button" data-documento-imprimir="${doc.id}">Imprimir ou PDF</button>
+      <button type="button" data-documento-baixar="${doc.id}">Baixar texto</button>
+      <button type="button" class="perigo" data-documento-excluir="${doc.id}">Excluir</button>
+    </div></li>`).join("");
+}
+function desenharDocumentos() {
+  if (!ehPastoral()) return;
+  const igreja = igrejaAtual();
+  const select = $("documento-modelo");
+  if (!select.options.length) {
+    select.innerHTML = MODELOS_DOCUMENTO.map(modelo =>
+      `<option value="${modelo.id}">${esc(modelo.titulo)}</option>`).join("");
+  }
+  if (documentoIgrejaAtual !== igreja.id) {
+    documentoIgrejaAtual = igreja.id;
+    documentoModeloAtual = "";
+    documentoValores = valoresPadraoDocumento();
+    documentoTextoEditado = false;
+    $("documento-busca").value = "";
+  }
+  if (!documentoValores.igreja) documentoValores.igreja = igreja.nome;
+  if (!documentoValores.dataEmissao) documentoValores.dataEmissao = hojeISO();
+  const modelo = modeloDocumento(select.value || MODELOS_DOCUMENTO[0].id);
+  select.value = modelo.id;
+  if (documentoModeloAtual !== modelo.id
+      || !$("documento-campos").querySelector("[data-doc-campo]")) {
+    documentoModeloAtual = modelo.id;
+    desenharCamposDocumento(modelo);
+  }
+  atualizarPreviaDocumento(false);
+  desenharHistoricoDocumentos();
+}
+function nomeArquivoDocumento(doc) {
+  const base = semAcento([doc.modeloTitulo, doc.referencia, doc.dataEmissao]
+    .filter(Boolean).join(" "))
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return "sinodo-" + (base || "documento") + ".txt";
+}
+function baixarTextoDocumento(doc) {
+  const blob = new Blob([doc.texto + "\n"], { type: "text/plain;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = nomeArquivoDocumento(doc);
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  recado("Texto do documento baixado.");
+}
+function imprimirDocumento(doc) {
+  const janela = window.open("", "_blank");
+  if (!janela) {
+    recado("O navegador bloqueou a janela de imprimir. Libere e tente de novo.");
+    return;
+  }
+  const linhas = doc.texto.split("\n").map((linha, indice) => {
+    if (!linha.trim()) return `<div class="vazia"></div>`;
+    const classe = indice === 0 ? "igreja" : indice === 1 ? "titulo" : "";
+    return `<p class="${classe}">${esc(linha)}</p>`;
+  }).join("");
+  janela.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
+    <title>${esc(doc.modeloTitulo)}${doc.referencia ? " - " + esc(doc.referencia) : ""}</title>
+    <style>
+      body{font-family:Georgia,serif;color:#1d2430;margin:0;background:#fff}
+      .folha{max-width:760px;margin:28px auto;padding:54px 58px;border:3px double #c9a227;
+        min-height:900px;box-sizing:border-box}
+      p{font-size:17px;line-height:1.65;margin:0 0 12px;white-space:pre-wrap}
+      .igreja{text-align:center;color:#12294d;font-weight:bold;letter-spacing:.08em;font-size:19px}
+      .titulo{text-align:center;color:#12294d;font-weight:bold;letter-spacing:.12em;
+        font-size:24px;margin:14px 0 30px}
+      .vazia{height:14px}
+      @media print{body{margin:0}.folha{border:none;margin:0;max-width:none;min-height:auto}}
+    </style></head><body><main class="folha">${linhas}</main></body></html>`);
+  janela.document.close(); janela.focus();
+  setTimeout(() => janela.print(), 350);
+}
+function documentoAtualParaSaida() {
+  const modelo = modeloDocumento($("documento-modelo").value);
+  const valores = coletarValoresDocumento();
+  const montado = montarDocumento(modelo.id, valores);
+  return { modeloId: modelo.id, modeloTitulo: modelo.titulo,
+    referencia: montado.referencia, dataEmissao: valores.dataEmissao || hojeISO(),
+    dados: valores, texto: $("documento-texto").value.trim() };
+}
+$("documento-modelo").addEventListener("change", () => {
+  if (!ehPastoral()) return;
+  coletarValoresDocumento();
+  const comuns = {};
+  ["igreja", "cidade", "dataEmissao", "pastor", "cargoPastor", "secretaria", "nome"]
+    .forEach(chave => { if (documentoValores[chave]) comuns[chave] = documentoValores[chave]; });
+  documentoValores = { ...valoresPadraoDocumento(), ...comuns };
+  documentoTextoEditado = false;
+  documentoModeloAtual = "";
+  $("documento-erro").hidden = true;
+  desenharDocumentos();
+});
+$("documento-campos").addEventListener("input", () => atualizarPreviaDocumento(false));
+$("documento-campos").addEventListener("change", () => atualizarPreviaDocumento(false));
+$("documento-texto").addEventListener("input", () => {
+  documentoTextoEditado = true;
+  atualizarPreviaDocumento(false);
+});
+$("botao-refazer-documento").addEventListener("click", () => {
+  if (!ehPastoral()) return;
+  atualizarPreviaDocumento(true);
+  recado("Prévia refeita pelos campos.");
+});
+$("form-documento").addEventListener("submit", ev => {
+  ev.preventDefault();
+  if (!ehPastoral()) return;
+  const usuario = usuarioAtual(), igreja = igrejaAtual();
+  const doc = documentoAtualParaSaida();
+  const faltando = camposFaltandoDocumento(doc.modeloId, doc.dados);
+  if (faltando.length || !doc.texto) {
+    $("documento-erro").textContent = faltando.length
+      ? "Preencha os campos obrigatórios: " + faltando.join(", ") + "."
+      : "O texto do documento está vazio.";
+    $("documento-erro").hidden = false;
+    return;
+  }
+  $("documento-erro").hidden = true;
+  estado.documentos = Array.isArray(estado.documentos) ? estado.documentos : [];
+  estado.documentos.push({ id: uid(), igrejaId: igreja.id,
+    modeloId: doc.modeloId, modeloTitulo: doc.modeloTitulo,
+    referencia: doc.referencia, dataEmissao: doc.dataEmissao,
+    dados: doc.dados, texto: doc.texto,
+    emitidoPor: usuario.nome, emitidoEm: new Date().toISOString() });
+  if (!salvar()) return;
+  desenharHistoricoDocumentos();
+  recado(doc.modeloTitulo + " emitido e guardado no histórico.");
+});
+$("botao-imprimir-documento").addEventListener("click", () => {
+  if (!ehPastoral()) return;
+  const doc = documentoAtualParaSaida();
+  if (!doc.texto) { recado("Preencha o documento antes de imprimir."); return; }
+  imprimirDocumento(doc);
+});
+$("botao-baixar-documento").addEventListener("click", () => {
+  if (!ehPastoral()) return;
+  const doc = documentoAtualParaSaida();
+  if (!doc.texto) { recado("Preencha o documento antes de baixar."); return; }
+  baixarTextoDocumento(doc);
+});
+$("documento-busca").addEventListener("input", desenharHistoricoDocumentos);
+$("lista-documentos").addEventListener("click", ev => {
+  if (!ehPastoral()) return;
+  const abrir = ev.target.closest("button[data-documento-abrir]");
+  const imprimir = ev.target.closest("button[data-documento-imprimir]");
+  const baixar = ev.target.closest("button[data-documento-baixar]");
+  const excluir = ev.target.closest("button[data-documento-excluir]");
+  const botao = abrir || imprimir || baixar || excluir;
+  if (!botao) return;
+  const id = botao.dataset.documentoAbrir || botao.dataset.documentoImprimir
+    || botao.dataset.documentoBaixar || botao.dataset.documentoExcluir;
+  const doc = documentosDaIgreja().find(item => item.id === id);
+  if (!doc) return;
+  if (abrir) {
+    documentoValores = { ...(doc.dados || {}) };
+    $("documento-modelo").value = doc.modeloId;
+    documentoModeloAtual = "";
+    documentoTextoEditado = true;
+    desenharDocumentos();
+    $("documento-texto").value = doc.texto;
+    atualizarPreviaDocumento(false);
+    $("form-documento").scrollIntoView({ behavior: "smooth", block: "start" });
+    recado("Documento aberto na prévia: " + doc.modeloTitulo + ".");
+  } else if (imprimir) {
+    imprimirDocumento(doc);
+  } else if (baixar) {
+    baixarTextoDocumento(doc);
+  } else if (excluir) {
+    if (!confirm("Excluir do histórico o documento \"" + doc.modeloTitulo
+      + (doc.referencia ? " · " + doc.referencia : "") + "\"?")) return;
+    estado.documentos = estado.documentos.filter(item => item.id !== doc.id);
+    salvar(); desenharHistoricoDocumentos();
+    recado("Documento excluído do histórico.");
+  }
+});
+
 /* ficha de membro */
 function desenharFicha() {
   const usuario = usuarioAtual(), igreja = igrejaAtual(), ficha = usuario.ficha || {};
@@ -1695,6 +2465,15 @@ function itensDeBusca() {
     { titulo: "Dízimo e oferta", texto: "pix ofertar dizimar", tela: "dizimo" },
     { titulo: "Minha ficha", texto: "ficha cadastro aniversário telefone endereço", tela: "ficha" }
   ];
+  if (ehPastoral()) {
+    itens.push({ titulo: "Documentos da igreja",
+      texto: "certificado batismo membro apresentação criança ata reunião assembleia instrumento nomeação posse carta recomendação transferência declaração ofício convite oficial",
+      tela: "documentos" });
+    documentosDaIgreja().forEach(doc =>
+      itens.push({ titulo: "Documento: " + doc.modeloTitulo
+        + (doc.referencia ? " · " + doc.referencia : ""),
+        texto: doc.texto, tela: "documentos" }));
+  }
   daIgreja(estado.avisos).forEach(a =>
     itens.push({ titulo: "Aviso: " + a.titulo, texto: a.texto, tela: "avisos" }));
   daIgreja(estado.eventos).filter(e => e.data >= hojeISO()).forEach(e =>
