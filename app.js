@@ -750,6 +750,86 @@ function montarDocumento(modeloId, dados) {
   return { modeloId: modelo.id, titulo: modelo.titulo,
     referencia: valorDoc(dados, modelo.referencia), texto };
 }
+/* Logo da instituição nos documentos (Junio, 29/12/2026): a Pastoral
+   envia a imagem do aparelho, usa no topo e como marca d'água discreta
+   no fundo, com intensidade, e escolhe por documento logo, marca
+   d'água, os dois ou nenhum. Sem logo, o documento continua limpo. */
+const USOS_LOGO_DOCUMENTO = ["ambos", "logo", "marca", "nenhum"];
+function usoLogoDocumento(uso, temLogo) {
+  if (!temLogo) return "nenhum";
+  return USOS_LOGO_DOCUMENTO.includes(uso) ? uso : "ambos";
+}
+function intensidadeMarcaDocumento(valor) {
+  const numero = Number(valor);
+  if (!Number.isFinite(numero)) return 12;
+  return Math.min(30, Math.max(4, Math.round(numero)));
+}
+function rotuloUsoLogoDocumento(uso, temLogo) {
+  return { ambos: "Com logo no topo e marca d'água",
+    logo: "Com logo no topo", marca: "Com marca d'água",
+    nenhum: "Sem logo, documento limpo" }[usoLogoDocumento(uso, temLogo)];
+}
+/* Modelos prontos (Junio, 29/12/2026): layouts e arabescos em azul
+   marinho e dourado e opções neutras, sem presépio nem imagem católica.
+   A igreja envia a própria imagem ou usa o modelo pronto e só inclui
+   a logo, que nunca é redesenhada. Marca d'água central, de cabeçalho
+   e de rodapé, escolhidas por documento. */
+const LAYOUTS_DOCUMENTO = {
+  "classico": "Clássico azul marinho e dourado",
+  "certificado": "Certificado dourado",
+  "moderno": "Moderno azul marinho",
+  "neutro-elegante": "Neutro elegante",
+  "neutro-minimalista": "Neutro minimalista",
+  "limpo": "Limpo, sem moldura"
+};
+const ARABESCOS_DOCUMENTO = {
+  "cantos-dourados": "Cantos dourados",
+  "cantos-azul-dourado": "Cantos azul marinho e dourado",
+  "cantos-neutros": "Cantos neutros",
+  "faixas-douradas": "Faixas douradas no topo e no rodapé",
+  "moldura-completa": "Moldura completa com arabescos",
+  "nenhum": "Nenhum arabesco"
+};
+const POSICOES_MARCA_DOCUMENTO = ["central", "cabecalho", "rodape"];
+function layoutDocumento(layout) {
+  return LAYOUTS_DOCUMENTO[layout] ? layout : "classico";
+}
+function arabescoDocumento(arabesco) {
+  return ARABESCOS_DOCUMENTO[arabesco] ? arabesco : "cantos-dourados";
+}
+function posicoesMarcaDocumento(posicoes) {
+  const lista = Array.isArray(posicoes) ? posicoes : [];
+  return POSICOES_MARCA_DOCUMENTO.filter(p => lista.includes(p));
+}
+function personalizacaoDocumento(doc) {
+  const d = doc || {};
+  /* Documentos emitidos antes dos modelos prontos guardavam usoLogo. */
+  const antigo = d.mostrarLogoTopo === undefined && d.marcaPosicoes === undefined;
+  const uso = usoLogoDocumento(d.usoLogo, true);
+  return {
+    mostrarLogoTopo: antigo ? (uso === "ambos" || uso === "logo")
+      : !!d.mostrarLogoTopo,
+    marcaPosicoes: antigo
+      ? ((uso === "ambos" || uso === "marca") ? ["central"] : [])
+      : posicoesMarcaDocumento(d.marcaPosicoes),
+    intensidadeMarca: intensidadeMarcaDocumento(d.intensidadeMarca),
+    layout: layoutDocumento(d.layout),
+    arabesco: arabescoDocumento(d.arabesco)
+  };
+}
+function rotuloPersonalizacaoDocumento(doc) {
+  const p = personalizacaoDocumento(doc);
+  const temImagem = !!(doc && (doc.logo || doc.imagemMarca));
+  const partes = [];
+  if (temImagem && p.mostrarLogoTopo && doc.logo) partes.push("logo no topo");
+  if (temImagem && p.marcaPosicoes.includes("central")) partes.push("marca central");
+  if (temImagem && p.marcaPosicoes.includes("cabecalho")) partes.push("marca de cabeçalho");
+  if (temImagem && p.marcaPosicoes.includes("rodape")) partes.push("marca de rodapé");
+  partes.push("layout " + LAYOUTS_DOCUMENTO[p.layout].toLowerCase());
+  partes.push(p.arabesco === "nenhum" ? "sem arabesco"
+    : "arabesco " + ARABESCOS_DOCUMENTO[p.arabesco].toLowerCase());
+  return partes.join(" · ");
+}
 function camposFaltandoDocumento(modeloId, dados) {
   return modeloDocumento(modeloId).campos
     .filter(campo => campo.obrigatorio && !valorDoc(dados, campo.chave))
@@ -765,6 +845,9 @@ if (typeof module !== "undefined" && module.exports) {
     fazAniversario, aniversariantesDoDia, aniversariantesDoMes, proximoEncontro, semAcento, buscar,
     ordenarEpisodios, episodiosPublicados, episodioDaSemana, episodiosAnteriores, marcarEpisodioDaSemana,
     MODELOS_DOCUMENTO, modeloDocumento, montarDocumento, camposFaltandoDocumento,
+    usoLogoDocumento, intensidadeMarcaDocumento, rotuloUsoLogoDocumento,
+    LAYOUTS_DOCUMENTO, ARABESCOS_DOCUMENTO, layoutDocumento, arabescoDocumento,
+    posicoesMarcaDocumento, personalizacaoDocumento, rotuloPersonalizacaoDocumento,
     dataDocumentoExtenso, dataDocumentoBR };
 }
 
@@ -838,6 +921,8 @@ function padroesIgreja(igreja) {
   igreja.devocional = igreja.devocional || { data: "", titulo: "", versiculo: "", texto: "" };
   igreja.podcast = igreja.podcast || { titulo: "", descricao: "", audioUrl: "", data: "" };
   igreja.podcasts = Array.isArray(igreja.podcasts) ? igreja.podcasts : [];
+  if (typeof igreja.documentoLogo !== "string") igreja.documentoLogo = "";
+  if (typeof igreja.documentoImagem !== "string") igreja.documentoImagem = "";
   /* Versões anteriores guardavam um episódio só em igreja.podcast:
      ele vira o episódio da semana da lista, sem perder nada. */
   if (!igreja.podcasts.length && igreja.podcast.titulo) {
@@ -2163,6 +2248,101 @@ let documentoModeloAtual = "";
 let documentoIgrejaAtual = "";
 let documentoValores = {};
 let documentoTextoEditado = false;
+let documentoPersonalizacao = personalizacaoDocumento({});
+/* Logo e imagem do documento aberto do histórico: null usa as imagens
+   atuais da igreja; texto (pode ser vazio) é a cópia guardada naquele
+   documento emitido, para o histórico não mudar se a logo for trocada. */
+let documentoLogoAberto = null;
+let documentoImagemAberta = null;
+function logoDocumentoAtual() {
+  if (documentoLogoAberto !== null) return documentoLogoAberto;
+  const igreja = igrejaAtual();
+  return igreja && typeof igreja.documentoLogo === "string" ? igreja.documentoLogo : "";
+}
+function imagemMarcaDocumentoAtual() {
+  if (documentoImagemAberta !== null) return documentoImagemAberta;
+  const igreja = igrejaAtual();
+  const personalizada = igreja && typeof igreja.documentoImagem === "string"
+    ? igreja.documentoImagem : "";
+  return personalizada || logoDocumentoAtual();
+}
+function desenharControlesLogoDocumento() {
+  const igreja = igrejaAtual();
+  const logoIgreja = igreja && typeof igreja.documentoLogo === "string"
+    ? igreja.documentoLogo : "";
+  const imagemIgreja = igreja && typeof igreja.documentoImagem === "string"
+    ? igreja.documentoImagem : "";
+  const logo = logoDocumentoAtual();
+  const previa = $("documento-logo-previa");
+  previa.hidden = !logo;
+  if (logo) previa.src = logo; else previa.removeAttribute("src");
+  $("documento-logo-status").textContent = logoIgreja
+    ? "Logo da instituição guardada neste aparelho. Enviar outra imagem troca a logo."
+    : "Nenhuma logo enviada ainda. Sem logo, o documento continua limpo.";
+  $("botao-trocar-logo-documento").hidden = !logoIgreja;
+  $("botao-remover-logo-documento").hidden = !logoIgreja;
+  const previaImagem = $("documento-imagem-previa");
+  previaImagem.hidden = !imagemIgreja;
+  if (imagemIgreja) previaImagem.src = imagemIgreja;
+  else previaImagem.removeAttribute("src");
+  $("documento-imagem-status").textContent = imagemIgreja
+    ? "Imagem personalizada guardada neste aparelho para a marca d'água, o cabeçalho e o rodapé."
+    : "Sem imagem personalizada: a marca d'água usa a logo da instituição.";
+  $("botao-remover-imagem-documento").hidden = !imagemIgreja;
+  const p = documentoPersonalizacao;
+  $("documento-layout").value = p.layout;
+  $("documento-arabesco").value = p.arabesco;
+  $("documento-logo-topo").checked = p.mostrarLogoTopo;
+  $("documento-marca-central").checked = p.marcaPosicoes.includes("central");
+  $("documento-marca-cabecalho").checked = p.marcaPosicoes.includes("cabecalho");
+  $("documento-marca-rodape").checked = p.marcaPosicoes.includes("rodape");
+  $("documento-marca-intensidade").value = p.intensidadeMarca;
+  $("documento-marca-intensidade-valor").textContent = p.intensidadeMarca + "%";
+  $("documento-marca-intensidade").disabled = !p.marcaPosicoes.length;
+}
+function svgCantoArabesco(classe) {
+  return `<svg class="${classe}" viewBox="0 0 120 120" aria-hidden="true"
+    fill="none" stroke="currentColor" stroke-width="3">
+    <path d="M6 114 V34 Q6 6 34 6 H114"/>
+    <path d="M18 114 V44 Q18 18 44 18 H114" stroke-width="1.6"/>
+    <path d="M6 62 Q30 62 30 38 Q30 18 52 14" stroke-width="2"/>
+    <circle cx="34" cy="34" r="5" fill="currentColor" stroke="none"/>
+    <path d="M62 6 l7 9 l-7 9 l-7 -9 Z" fill="currentColor" stroke="none"/>
+    <path d="M6 62 l9 7 l-9 7 l-9 -7 Z" fill="currentColor" stroke="none"
+      transform="translate(9 -7)"/></svg>`;
+}
+function htmlPersonalizacaoDocumento(doc, prefixo) {
+  const p = personalizacaoDocumento(doc);
+  const logo = (doc && doc.logo) || "";
+  const imagem = (doc && doc.imagemMarca) || logo;
+  const opacidade = p.intensidadeMarca / 100;
+  const marca = posicao => imagem && p.marcaPosicoes.includes(posicao)
+    ? `<img class="${prefixo}-marca ${prefixo}-marca-${posicao}" src="${esc(imagem)}"
+        alt="" aria-hidden="true" style="opacity:${opacidade}">` : "";
+  const cantos = ["cantos-dourados", "cantos-azul-dourado", "cantos-neutros",
+    "moldura-completa"].includes(p.arabesco)
+    ? ["superior-esquerdo", "superior-direito", "inferior-esquerdo",
+       "inferior-direito"].map(canto =>
+        svgCantoArabesco(prefixo + "-arabesco-canto " + prefixo + "-canto-" + canto)).join("")
+    : "";
+  const faixas = p.arabesco === "faixas-douradas"
+    ? `<div class="${prefixo}-arabesco-faixa ${prefixo}-faixa-superior" aria-hidden="true"></div>`
+      + `<div class="${prefixo}-arabesco-faixa ${prefixo}-faixa-inferior" aria-hidden="true"></div>`
+    : "";
+  const moldura = p.arabesco === "moldura-completa"
+    ? `<div class="${prefixo}-arabesco-moldura" aria-hidden="true"></div>` : "";
+  const fundo = marca("central") + marca("cabecalho") + marca("rodape")
+    + moldura + faixas + cantos;
+  const topo = logo && p.mostrarLogoTopo
+    ? `<div class="${prefixo}-logo-topo"><img src="${esc(logo)}"
+        alt="Logo da instituição"></div>` : "";
+  return { fundo, topo,
+    classes: prefixo + "-layout-" + p.layout + " " + prefixo + "-arabesco-" + p.arabesco };
+}
+function documentoVisualAtual() {
+  return { logo: logoDocumentoAtual(),
+    imagemMarca: imagemMarcaDocumentoAtual(), ...documentoPersonalizacao };
+}
 function documentosDaIgreja() {
   return daIgreja(estado.documentos).slice()
     .sort((a, b) => String(b.emitidoEm || "").localeCompare(String(a.emitidoEm || "")));
@@ -2212,12 +2392,17 @@ function atualizarPreviaDocumento(refazer) {
     if (refazer) documentoTextoEditado = false;
   }
   const linhas = $("documento-texto").value.split("\n");
-  $("documento-previa").innerHTML = linhas.map((linha, indice) => {
-    if (!linha.trim()) return `<div class="documento-linha-vazia"></div>`;
-    const classe = indice === 0 ? "documento-igreja"
-      : indice === 1 ? "documento-titulo" : "";
-    return `<p class="${classe}">${esc(linha)}</p>`;
-  }).join("");
+  const imagens = htmlPersonalizacaoDocumento(documentoVisualAtual(), "documento");
+  $("documento-previa").className = "documento-previa " + imagens.classes;
+  $("documento-previa").innerHTML = imagens.fundo
+    + `<div class="documento-conteudo">${imagens.topo}`
+    + linhas.map((linha, indice) => {
+      if (!linha.trim()) return `<div class="documento-linha-vazia"></div>`;
+      const classe = indice === 0 ? "documento-igreja"
+        : indice === 1 ? "documento-titulo" : "";
+      return `<p class="${classe}">${esc(linha)}</p>`;
+    }).join("") + "</div>";
+  desenharControlesLogoDocumento();
   $("documento-texto-nota").textContent = documentoTextoEditado
     ? "Texto editado por você. Ele fica como está até tocar em Refazer prévia pelos campos."
     : "Ao preencher os campos, a prévia é refeita. Se você editar o texto, ele fica como está até tocar em Refazer prévia pelos campos.";
@@ -2233,11 +2418,15 @@ function desenharHistoricoDocumentos() {
     ? "Nenhum documento encontrado no histórico com essa busca."
     : "Nenhum documento emitido ainda.";
   $("lista-documentos").innerHTML = lista.map(doc => `<li>
+    ${doc.logo || doc.imagemMarca
+      ? `<img class="documento-historico-logo" src="${esc(doc.logo || doc.imagemMarca)}"
+          alt="Logo da instituição neste documento">` : ""}
     <div class="info">
       <div class="titulo">📄 ${esc(doc.modeloTitulo)}
         ${doc.referencia ? "· " + esc(doc.referencia) : ""}</div>
       <div class="detalhe">Emitido em ${dataBR(String(doc.emitidoEm || "").slice(0, 10))}
         ${doc.dataEmissao ? " · data do documento: " + dataBR(doc.dataEmissao) : ""}
+        <br>${esc(rotuloPersonalizacaoDocumento(doc))}
         ${doc.emitidoPor ? "<br>Por " + esc(doc.emitidoPor) : ""}</div>
     </div>
     <div class="item-acoes">
@@ -2260,7 +2449,12 @@ function desenharDocumentos() {
     documentoModeloAtual = "";
     documentoValores = valoresPadraoDocumento();
     documentoTextoEditado = false;
+    documentoPersonalizacao = personalizacaoDocumento({});
+    documentoLogoAberto = null;
+    documentoImagemAberta = null;
     $("documento-busca").value = "";
+    $("documento-logo-arquivo").value = "";
+    $("documento-imagem-arquivo").value = "";
   }
   if (!documentoValores.igreja) documentoValores.igreja = igreja.nome;
   if (!documentoValores.dataEmissao) documentoValores.dataEmissao = hojeISO();
@@ -2300,19 +2494,57 @@ function imprimirDocumento(doc) {
     const classe = indice === 0 ? "igreja" : indice === 1 ? "titulo" : "";
     return `<p class="${classe}">${esc(linha)}</p>`;
   }).join("");
+  const imagens = htmlPersonalizacaoDocumento(doc, "folha");
   janela.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
     <title>${esc(doc.modeloTitulo)}${doc.referencia ? " - " + esc(doc.referencia) : ""}</title>
     <style>
-      body{font-family:Georgia,serif;color:#1d2430;margin:0;background:#fff}
-      .folha{max-width:760px;margin:28px auto;padding:54px 58px;border:3px double #c9a227;
+      body{font-family:Georgia,serif;color:#1d2430;margin:0;background:#fff;
+        -webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .folha{position:relative;overflow:hidden;max-width:760px;margin:28px auto;
+        padding:54px 58px;border:3px double #c9a227;background:#fffdf7;
         min-height:900px;box-sizing:border-box}
-      p{font-size:17px;line-height:1.65;margin:0 0 12px;white-space:pre-wrap}
+      .folha-layout-certificado{border:6px double #c9a227;outline:2px solid #12294d;
+        outline-offset:-16px;background:#fffaf0}
+      .folha-layout-moderno{border:1px solid #12294d;border-top:22px solid #12294d;
+        box-shadow:inset 0 26px 0 -22px #c9a227;background:#fff}
+      .folha-layout-neutro-elegante{border:3px double #8a8f98;background:#fff}
+      .folha-layout-neutro-minimalista{border:1px solid #c8ccd2;background:#fff}
+      .folha-layout-limpo{border:none;background:#fff}
+      .folha-marca{position:absolute;object-fit:contain;pointer-events:none}
+      .folha-marca-central{left:50%;top:50%;transform:translate(-50%,-50%);
+        width:min(68%,480px);max-height:68%}
+      .folha-marca-cabecalho{left:50%;top:18px;transform:translateX(-50%);
+        width:min(34%,220px);max-height:80px}
+      .folha-marca-rodape{left:50%;bottom:18px;transform:translateX(-50%);
+        width:min(34%,220px);max-height:80px}
+      .folha-conteudo{position:relative;z-index:1}
+      .folha-logo-topo{text-align:center;margin:0 0 22px}
+      .folha-logo-topo img{max-width:240px;max-height:130px;object-fit:contain}
+      .folha-arabesco-canto{position:absolute;width:104px;height:104px;z-index:1;
+        pointer-events:none;color:#c9a227}
+      .folha-arabesco-cantos-azul-dourado .folha-arabesco-canto{color:#12294d}
+      .folha-arabesco-cantos-neutros .folha-arabesco-canto{color:#9aa0a8}
+      .folha-canto-superior-esquerdo{left:8px;top:8px}
+      .folha-canto-superior-direito{right:8px;top:8px;transform:scaleX(-1)}
+      .folha-canto-inferior-esquerdo{left:8px;bottom:8px;transform:scaleY(-1)}
+      .folha-canto-inferior-direito{right:8px;bottom:8px;transform:scale(-1,-1)}
+      .folha-arabesco-moldura{position:absolute;inset:14px;border:2px solid #c9a227;
+        outline:1px solid #12294d;outline-offset:5px;pointer-events:none}
+      .folha-arabesco-faixa{position:absolute;left:0;right:0;height:16px;
+        pointer-events:none;background:repeating-linear-gradient(45deg,
+        #c9a227 0 10px,#12294d 10px 20px,#e8c766 20px 30px)}
+      .folha-faixa-superior{top:0}.folha-faixa-inferior{bottom:0}
+      p{font-size:17px;line-height:1.65;margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
       .igreja{text-align:center;color:#12294d;font-weight:bold;letter-spacing:.08em;font-size:19px}
       .titulo{text-align:center;color:#12294d;font-weight:bold;letter-spacing:.12em;
         font-size:24px;margin:14px 0 30px}
+      .folha-layout-neutro-elegante .igreja,.folha-layout-neutro-elegante .titulo,
+      .folha-layout-neutro-minimalista .igreja,.folha-layout-neutro-minimalista .titulo,
+      .folha-layout-limpo .igreja,.folha-layout-limpo .titulo{color:#3c434c}
       .vazia{height:14px}
-      @media print{body{margin:0}.folha{border:none;margin:0;max-width:none;min-height:auto}}
-    </style></head><body><main class="folha">${linhas}</main></body></html>`);
+      @media print{body{margin:0}.folha{margin:0;max-width:none;min-height:auto}}
+    </style></head><body><main class="folha ${imagens.classes}">${imagens.fundo}
+    <div class="folha-conteudo">${imagens.topo}${linhas}</div></main></body></html>`);
   janela.document.close(); janela.focus();
   setTimeout(() => janela.print(), 350);
 }
@@ -2322,7 +2554,8 @@ function documentoAtualParaSaida() {
   const montado = montarDocumento(modelo.id, valores);
   return { modeloId: modelo.id, modeloTitulo: modelo.titulo,
     referencia: montado.referencia, dataEmissao: valores.dataEmissao || hojeISO(),
-    dados: valores, texto: $("documento-texto").value.trim() };
+    dados: valores, texto: $("documento-texto").value.trim(),
+    ...documentoVisualAtual() };
 }
 $("documento-modelo").addEventListener("change", () => {
   if (!ehPastoral()) return;
@@ -2366,6 +2599,10 @@ $("form-documento").addEventListener("submit", ev => {
     modeloId: doc.modeloId, modeloTitulo: doc.modeloTitulo,
     referencia: doc.referencia, dataEmissao: doc.dataEmissao,
     dados: doc.dados, texto: doc.texto,
+    logo: doc.logo, imagemMarca: doc.imagemMarca,
+    mostrarLogoTopo: doc.mostrarLogoTopo, marcaPosicoes: doc.marcaPosicoes,
+    intensidadeMarca: doc.intensidadeMarca,
+    layout: doc.layout, arabesco: doc.arabesco,
     emitidoPor: usuario.nome, emitidoEm: new Date().toISOString() });
   if (!salvar()) return;
   desenharHistoricoDocumentos();
@@ -2382,6 +2619,112 @@ $("botao-baixar-documento").addEventListener("click", () => {
   const doc = documentoAtualParaSaida();
   if (!doc.texto) { recado("Preencha o documento antes de baixar."); return; }
   baixarTextoDocumento(doc);
+});
+function lerLogoDocumento(arquivo) {
+  return new Promise(resolve => {
+    if (!arquivo) { resolve(""); return; }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const largura = img.naturalWidth || img.width || 700;
+        const altura = img.naturalHeight || img.height || 700;
+        const escala = Math.min(1, 700 / Math.max(largura, altura));
+        const tela = document.createElement("canvas");
+        tela.width = Math.max(1, Math.round(largura * escala));
+        tela.height = Math.max(1, Math.round(altura * escala));
+        tela.getContext("2d").drawImage(img, 0, 0, tela.width, tela.height);
+        /* PNG guarda a transparência da logo; foto comum vai em JPEG leve. */
+        const transparente = /png|webp|svg/i.test(arquivo.type || "");
+        resolve(transparente ? tela.toDataURL("image/png")
+          : tela.toDataURL("image/jpeg", 0.85));
+      } catch (_) {
+        const leitor = new FileReader();
+        leitor.onload = () => resolve(String(leitor.result || ""));
+        leitor.onerror = () => resolve("");
+        leitor.readAsDataURL(arquivo);
+      }
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => { URL.revokeObjectURL(img.src); resolve(""); };
+    img.src = URL.createObjectURL(arquivo);
+  });
+}
+async function guardarImagemDocumento(campo, arquivo, rotulo) {
+  const imagem = await lerLogoDocumento(arquivo);
+  if (!imagem) { recado("Não consegui ler essa imagem. Tente outra."); return; }
+  const igreja = igrejaAtual();
+  const anterior = igreja[campo] || "";
+  igreja[campo] = imagem;
+  if (campo === "documentoLogo") documentoLogoAberto = null;
+  else documentoImagemAberta = null;
+  if (!salvar()) {
+    igreja[campo] = anterior;
+    atualizarPreviaDocumento(false);
+    return;
+  }
+  atualizarPreviaDocumento(false);
+  recado(anterior ? rotulo + " trocada." : rotulo + " guardada neste aparelho.");
+}
+$("documento-logo-arquivo").addEventListener("change", async () => {
+  if (!ehPastoral()) return;
+  const arquivo = $("documento-logo-arquivo").files[0];
+  $("documento-logo-arquivo").value = "";
+  if (arquivo) await guardarImagemDocumento("documentoLogo", arquivo,
+    "Logo da instituição");
+});
+$("documento-imagem-arquivo").addEventListener("change", async () => {
+  if (!ehPastoral()) return;
+  const arquivo = $("documento-imagem-arquivo").files[0];
+  $("documento-imagem-arquivo").value = "";
+  if (arquivo) await guardarImagemDocumento("documentoImagem", arquivo,
+    "Imagem personalizada");
+});
+$("botao-trocar-logo-documento").addEventListener("click", () => {
+  if (!ehPastoral()) return;
+  $("documento-logo-arquivo").click();
+});
+$("botao-remover-logo-documento").addEventListener("click", () => {
+  if (!ehPastoral()) return;
+  if (!confirm("Remover a logo da instituição deste aparelho? Documentos já emitidos no histórico continuam como foram emitidos.")) return;
+  const igreja = igrejaAtual();
+  igreja.documentoLogo = "";
+  documentoLogoAberto = null;
+  salvar();
+  atualizarPreviaDocumento(false);
+  recado("Logo removida. O documento continua limpo.");
+});
+$("botao-remover-imagem-documento").addEventListener("click", () => {
+  if (!ehPastoral()) return;
+  if (!confirm("Remover a imagem personalizada deste aparelho? A marca d'água volta a usar a logo. Documentos já emitidos continuam como foram emitidos.")) return;
+  const igreja = igrejaAtual();
+  igreja.documentoImagem = "";
+  documentoImagemAberta = null;
+  salvar();
+  atualizarPreviaDocumento(false);
+  recado("Imagem personalizada removida.");
+});
+function lerPersonalizacaoDocumento() {
+  documentoPersonalizacao = personalizacaoDocumento({
+    mostrarLogoTopo: $("documento-logo-topo").checked,
+    marcaPosicoes: [
+      $("documento-marca-central").checked ? "central" : "",
+      $("documento-marca-cabecalho").checked ? "cabecalho" : "",
+      $("documento-marca-rodape").checked ? "rodape" : ""
+    ],
+    intensidadeMarca: $("documento-marca-intensidade").value,
+    layout: $("documento-layout").value,
+    arabesco: $("documento-arabesco").value
+  });
+  atualizarPreviaDocumento(false);
+}
+["documento-layout", "documento-arabesco", "documento-logo-topo",
+ "documento-marca-central", "documento-marca-cabecalho",
+ "documento-marca-rodape"].forEach(id =>
+  $(id).addEventListener("change", () => {
+    if (ehPastoral()) lerPersonalizacaoDocumento();
+  }));
+$("documento-marca-intensidade").addEventListener("input", () => {
+  if (ehPastoral()) lerPersonalizacaoDocumento();
 });
 $("documento-busca").addEventListener("input", desenharHistoricoDocumentos);
 $("lista-documentos").addEventListener("click", ev => {
@@ -2401,6 +2744,10 @@ $("lista-documentos").addEventListener("click", ev => {
     $("documento-modelo").value = doc.modeloId;
     documentoModeloAtual = "";
     documentoTextoEditado = true;
+    documentoPersonalizacao = personalizacaoDocumento(doc);
+    documentoLogoAberto = typeof doc.logo === "string" ? doc.logo : "";
+    documentoImagemAberta = typeof doc.imagemMarca === "string"
+      ? doc.imagemMarca : documentoLogoAberto;
     desenharDocumentos();
     $("documento-texto").value = doc.texto;
     atualizarPreviaDocumento(false);

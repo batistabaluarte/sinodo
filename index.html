@@ -481,6 +481,88 @@
           <select id="documento-modelo"></select>
         </label>
         <p class="nota" id="documento-descricao"></p>
+
+        <div class="documento-logo-bloco">
+          <h4>Logo, marca d'água, layouts e arabescos</h4>
+          <p class="nota">Envie a logo da igreja do aparelho para personalizar
+            certificado, ofício, convite e os demais documentos. Neste teste,
+            a logo fica guardada só neste aparelho. Sem logo, o documento
+            continua limpo.</p>
+          <img id="documento-logo-previa" class="documento-logo-previa"
+            alt="Prévia da logo da instituição" hidden>
+          <p class="nota" id="documento-logo-status">Nenhuma logo enviada ainda.</p>
+          <label>Enviar logo do aparelho
+            <input id="documento-logo-arquivo" type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml,image/*">
+          </label>
+          <div class="acoes">
+            <button class="botao claro" type="button"
+              id="botao-trocar-logo-documento" hidden>Trocar logo</button>
+            <button class="botao claro perigo" type="button"
+              id="botao-remover-logo-documento" hidden>Remover logo</button>
+          </div>
+          <label>Imagem personalizada para marca d'água, cabeçalho e rodapé (opcional)
+            <input id="documento-imagem-arquivo" type="file"
+              accept="image/png,image/jpeg,image/webp,image/svg+xml,image/*">
+          </label>
+          <img id="documento-imagem-previa" class="documento-logo-previa"
+            alt="Prévia da imagem personalizada" hidden>
+          <p class="nota" id="documento-imagem-status">Sem imagem personalizada:
+            a marca d'água usa a logo da instituição.</p>
+          <div class="acoes">
+            <button class="botao claro perigo" type="button"
+              id="botao-remover-imagem-documento" hidden>Remover imagem personalizada</button>
+          </div>
+
+          <h4>Modelos prontos e personalização deste documento</h4>
+          <p class="nota">Escolha um modelo pronto de layout e arabesco, em
+            azul marinho e dourado ou neutro, e só inclua a logo da igreja.
+            A logo enviada nunca é redesenhada.</p>
+          <div class="documento-logo-opcoes">
+            <label>Layout pronto
+              <select id="documento-layout">
+                <option value="classico" selected>Clássico azul marinho e dourado</option>
+                <option value="certificado">Certificado dourado</option>
+                <option value="moderno">Moderno azul marinho</option>
+                <option value="neutro-elegante">Neutro elegante</option>
+                <option value="neutro-minimalista">Neutro minimalista</option>
+                <option value="limpo">Limpo, sem moldura</option>
+              </select>
+            </label>
+            <label>Arabesco pronto
+              <select id="documento-arabesco">
+                <option value="cantos-dourados" selected>Cantos dourados</option>
+                <option value="cantos-azul-dourado">Cantos azul marinho e dourado</option>
+                <option value="cantos-neutros">Cantos neutros</option>
+                <option value="faixas-douradas">Faixas douradas no topo e no rodapé</option>
+                <option value="moldura-completa">Moldura completa com arabescos</option>
+                <option value="nenhum">Nenhum arabesco</option>
+              </select>
+            </label>
+          </div>
+          <div class="documento-posicoes" role="group"
+            aria-label="Logo e posições da marca d'água neste documento">
+            <label class="linha-check"><input type="checkbox"
+              id="documento-logo-topo" checked> Logo no topo</label>
+            <label class="linha-check"><input type="checkbox"
+              id="documento-marca-central" checked> Marca d'água central</label>
+            <label class="linha-check"><input type="checkbox"
+              id="documento-marca-cabecalho"> Marca d'água de cabeçalho</label>
+            <label class="linha-check"><input type="checkbox"
+              id="documento-marca-rodape"> Marca d'água de rodapé</label>
+          </div>
+          <label>Intensidade da marca d'água
+            <span class="documento-intensidade-linha">
+              <input id="documento-marca-intensidade" type="range"
+                min="4" max="30" step="1" value="12">
+              <strong id="documento-marca-intensidade-valor">12%</strong>
+            </span>
+          </label>
+          <p class="nota">A escolha vale para este documento: a prévia, a
+            impressão ou PDF e o histórico mostram cabeçalho, rodapé, marca
+            central, logo, layout e arabesco do jeito escolhido.</p>
+        </div>
+
         <div id="documento-campos" class="documento-campos"></div>
 
         <div class="documento-previa-bloco">

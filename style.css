@@ -199,7 +199,7 @@ a.botao{display:inline-block}
 .documento-previa{background:#fffdf7;border:3px double var(--dourado);border-radius:8px;
   padding:1.6rem 1.4rem;font-family:Georgia,serif;min-height:320px;
   box-shadow:0 4px 18px rgba(18,41,77,.08)}
-.documento-previa p{font-size:1rem;line-height:1.65;margin:0 0 .75rem;white-space:pre-wrap}
+.documento-previa p{font-size:1rem;line-height:1.65;margin:0 0 .75rem;white-space:pre-wrap;overflow-wrap:anywhere}
 .documento-previa .documento-igreja{text-align:center;color:var(--azul);
   font-weight:800;letter-spacing:.06em}
 .documento-previa .documento-titulo{text-align:center;color:var(--azul);
@@ -213,4 +213,66 @@ a.botao{display:inline-block}
   .documento-previa{padding:1.2rem 1rem}
   #lista-documentos li{flex-direction:column}
   #lista-documentos .item-acoes{justify-content:flex-start}
+}
+
+/* Logo da instituição e marca d'água nos documentos (Junio, 29/12/2026) */
+.documento-logo-bloco{background:#fbf9f3;border:1px solid var(--borda);border-radius:14px;
+  padding:.9rem 1rem;margin:.8rem 0}
+.documento-logo-bloco h4{margin:.1rem 0 .4rem;color:var(--azul)}
+.documento-logo-previa{display:block;max-width:220px;max-height:120px;object-fit:contain;
+  margin:.5rem auto;background:#fff;border:1px solid var(--borda);border-radius:10px;padding:.4rem}
+.documento-logo-opcoes{display:grid;grid-template-columns:1fr 1fr;gap:.2rem .9rem}
+.documento-intensidade-linha{display:flex;align-items:center;gap:.7rem}
+.documento-intensidade-linha input{flex:1}
+.documento-previa{position:relative;overflow:hidden}
+.documento-marca{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(68%,420px);max-height:68%;object-fit:contain;pointer-events:none}
+.documento-conteudo{position:relative;z-index:1}
+.documento-logo-topo{text-align:center;margin:0 0 1rem}
+.documento-logo-topo img{max-width:200px;max-height:110px;object-fit:contain}
+.documento-historico-logo{width:54px;height:54px;object-fit:contain;flex:none;
+  background:#fff;border:1px solid var(--borda);border-radius:10px;padding:.2rem}
+@media (max-width:640px){
+  .documento-logo-opcoes{grid-template-columns:1fr}
+  .documento-logo-topo img{max-width:160px;max-height:90px}
+}
+
+/* Layouts prontos, arabescos e posições da marca (Junio, 29/12/2026) */
+.documento-posicoes{display:grid;grid-template-columns:1fr 1fr;gap:.2rem .9rem;margin:.5rem 0}
+.documento-previa.layout-certificado,.documento-previa.documento-layout-certificado{
+  border:6px double var(--dourado);outline:2px solid var(--azul);outline-offset:-14px;background:#fffaf0}
+.documento-previa.documento-layout-moderno{border:1px solid var(--azul);
+  border-top:18px solid var(--azul);box-shadow:inset 0 22px 0 -18px var(--dourado);background:#fff}
+.documento-previa.documento-layout-neutro-elegante{border:3px double #8a8f98;background:#fff}
+.documento-previa.documento-layout-neutro-minimalista{border:1px solid #c8ccd2;background:#fff}
+.documento-previa.documento-layout-limpo{border:none;background:#fff;box-shadow:none}
+.documento-previa.documento-layout-neutro-elegante .documento-igreja,
+.documento-previa.documento-layout-neutro-elegante .documento-titulo,
+.documento-previa.documento-layout-neutro-minimalista .documento-igreja,
+.documento-previa.documento-layout-neutro-minimalista .documento-titulo,
+.documento-previa.documento-layout-limpo .documento-igreja,
+.documento-previa.documento-layout-limpo .documento-titulo{color:#3c434c}
+.documento-marca{position:absolute;object-fit:contain;pointer-events:none}
+.documento-marca-central{left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(68%,420px);max-height:68%}
+.documento-marca-cabecalho{left:50%;top:12px;transform:translateX(-50%);
+  width:min(34%,200px);max-height:64px}
+.documento-marca-rodape{left:50%;bottom:12px;transform:translateX(-50%);
+  width:min(34%,200px);max-height:64px}
+.documento-arabesco-canto{position:absolute;width:86px;height:86px;z-index:1;
+  pointer-events:none;color:var(--dourado)}
+.documento-arabesco-cantos-azul-dourado .documento-arabesco-canto{color:var(--azul)}
+.documento-arabesco-cantos-neutros .documento-arabesco-canto{color:#9aa0a8}
+.documento-canto-superior-esquerdo{left:6px;top:6px}
+.documento-canto-superior-direito{right:6px;top:6px;transform:scaleX(-1)}
+.documento-canto-inferior-esquerdo{left:6px;bottom:6px;transform:scaleY(-1)}
+.documento-canto-inferior-direito{right:6px;bottom:6px;transform:scale(-1,-1)}
+.documento-arabesco-moldura{position:absolute;inset:12px;border:2px solid var(--dourado);
+  outline:1px solid var(--azul);outline-offset:4px;pointer-events:none}
+.documento-arabesco-faixa{position:absolute;left:0;right:0;height:14px;pointer-events:none;
+  background:repeating-linear-gradient(45deg,var(--dourado) 0 10px,var(--azul) 10px 20px,#e8c766 20px 30px)}
+.documento-faixa-superior{top:0}.documento-faixa-inferior{bottom:0}
+@media (max-width:640px){
+  .documento-posicoes{grid-template-columns:1fr}
+  .documento-arabesco-canto{width:62px;height:62px}
 }
