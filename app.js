@@ -72,9 +72,109 @@ function rotuloPlano(igreja) {
 }
 const TELAS_COMUNIDADE = ["inicio", "mural", "avisos", "eventos", "oracao",
   "devocional", "podcast", "dizimo", "ficha"];
+/* Pastor cadastrado para acesso Pastoral (administrativo) tem os três
+   níveis pelo e-mail dele (Junio, 29/12/2026): Membro, Pastoral e
+   Suporte, trocando de área sem sair e entrar de novo. Quem é só
+   Membro continua só Membro; quem é só Suporte continua só Suporte.
+   O plano e os dias liberados da igreja continuam valendo para cada
+   área: Plano simples libera só o Suporte, teste libera só as áreas
+   escolhidas por Desenvolvedor: Angel, K.. */
+function areasDoUsuario(usuario) {
+  if (!usuario) return [];
+  if (usuario.tipo === "administrativo") return ["financeiro", "administrativo", "membro"];
+  return TIPOS[usuario.tipo] ? [usuario.tipo] : [];
+}
+function areasDoPlano(igreja) {
+  if (!igreja) return [];
+  if (igreja.planoTeste) return areasTeste(igreja);
+  const tipo = tipoPlano(igreja);
+  return tipo && PLANOS[tipo] ? PLANOS[tipo].areas.slice() : [];
+}
+function areasLiberadasUsuario(usuario, igreja, hoje) {
+  if (!usuario || !planoAtivo(igreja, hoje)) return [];
+  const doPlano = areasDoPlano(igreja);
+  return areasDoUsuario(usuario).filter(area => doPlano.includes(area));
+}
+function papelEfetivo(usuario, area) {
+  if (!usuario || area !== "financeiro") return null;
+  /* Pastor no Suporte edita e exclui; Suporte comum segue o papel dele. */
+  return usuario.tipo === "administrativo" ? "editar" : usuario.papel;
+}
+/* Devocional publicado pela Pastoral (Junio, 29/12/2026): lista com
+   título, versículo, texto e data. O membro vê em destaque o do dia;
+   sem devocional de hoje, o publicado mais recente até hoje. Data
+   futura fica agendada e o membro ainda não vê. */
+function ordenarDevocionais(devocionais) {
+  return (devocionais || []).slice().sort((a, b) =>
+    String(b.data || "").localeCompare(String(a.data || ""))
+    || String(b.criadoEm || "").localeCompare(String(a.criadoEm || "")));
+}
+function devocionaisPublicados(igreja, hoje) {
+  const ref = hoje || new Date().toISOString().slice(0, 10);
+  return ordenarDevocionais((igreja && igreja.devocionais || [])
+    .filter(d => d.publicado !== false && d.titulo && (!d.data || d.data <= ref)));
+}
+function devocionalDoDia(igreja, hoje) {
+  const ref = hoje || new Date().toISOString().slice(0, 10);
+  const publicados = devocionaisPublicados(igreja, ref);
+  return publicados.find(d => d.data === ref) || publicados[0] || null;
+}
+function normalizarDevocional(dados, hoje) {
+  const titulo = String((dados && dados.titulo) || "").trim();
+  const versiculo = String((dados && dados.versiculo) || "").trim();
+  const texto = String((dados && dados.texto) || "").trim();
+  const data = String((dados && dados.data) || "").trim()
+    || hoje || new Date().toISOString().slice(0, 10);
+  if (!titulo || !texto || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
+  return { titulo, versiculo, texto, data, publicado: true };
+}
+/* Ficha em PDF (Junio, 29/12/2026): mesmos dados da ficha e do CSV.
+   Telefone e endereço só saem na exportação da Pastoral. */
+/* Esqueci minha senha (Junio, 29/12/2026): pedido registrado com
+   código para criar senha nova, sem mostrar a senha de ninguém.
+   Neste teste local o envio real de e-mail não está ligado e nada
+   finge que enviou: o pedido aparece para a Pastoral da igreja, que
+   redefine a senha de todos da igreja dela, e para Desenvolvedor:
+   Angel, K., que redefine a senha do pastor. Na versão real o
+   link ou código chega no e-mail da pessoa (porta em config.js:
+   redefinicaoSenhaEmail). */
+function normalizarPedidoSenha(usuario, igreja, codigo, hoje) {
+  const cod = String(codigo || "").replace(/\D/g, "");
+  if (!usuario || cod.length < 6) return null;
+  const data = hoje || new Date().toISOString().slice(0, 10);
+  return { usuarioId: usuario.id, igrejaId: usuario.igrejaId,
+    nome: usuario.nome || "", email: String(usuario.email || "").toLowerCase(),
+    tipo: usuario.tipo, igrejaNome: igreja ? igreja.nome : "",
+    codigo: cod, data, expiraEm: somarDiasISO(data, 1), status: "novo" };
+}
+function pedidoSenhaValido(pedido, codigo, hoje) {
+  if (!pedido || pedido.status === "atendido") return false;
+  const ref = hoje || new Date().toISOString().slice(0, 10);
+  return String(codigo || "").replace(/\D/g, "") === String(pedido.codigo || "")
+    && (!pedido.expiraEm || ref <= pedido.expiraEm);
+}
+function redefinirSenhaUsuario(usuario, novaSenha) {
+  const senha = String(novaSenha || "");
+  if (!usuario || senha.length < 6) return false;
+  usuario.senha = senha;
+  return true;
+}
+function camposFicha(membro, formatarData) {
+  const f = (membro && membro.ficha) || {};
+  const data = f.nascimento
+    ? (formatarData ? formatarData(f.nascimento) : f.nascimento) : "";
+  return [["Nome", (membro && membro.nome) || ""],
+    ["E-mail", (membro && membro.email) || ""],
+    ["Login", TIPOS[membro && membro.tipo] || ""],
+    ["Nascimento", data], ["Telefone", f.telefone || ""],
+    ["Endereço", f.endereco || ""], ["Congregação", f.congregacao || ""],
+    ["Batismo", f.batismo || ""], ["Cargo", f.cargo || ""],
+    ["Ministério", f.ministerio || ""], ["Estado civil", f.estadoCivil || ""],
+    ["Como conheceu", f.comoConheceu || ""]];
+}
 function areaDoTipo(tipo) {
   return { financeiro: ["painel", "lancamentos", "relatorio"],
-           administrativo: ["acesso", "documentos", ...TELAS_COMUNIDADE],
+           administrativo: ["acesso", "documentos", "membros", ...TELAS_COMUNIDADE],
            membro: [...TELAS_COMUNIDADE] }[tipo] || [];
 }
 /* Aniversário: quem faz aniversário hoje (29/02 celebra em 28/02 fora de bissexto). */
@@ -186,19 +286,21 @@ function planoAtivo(igreja, hoje) {
   return situacao === "em dia" || situacao === "vencendo"
     || situacao.startsWith("teste de ");
 }
-function acessoLiberado(usuario, igreja, hoje) {
+function acessoLiberado(usuario, igreja, hoje, area) {
   if (!usuario || !planoAtivo(igreja, hoje)) return false;
-  /* Teste liberado por Desenvolvedor: Angel, K.: só as áreas escolhidas.
-     Plano simples em dia: só Suporte. Completo em dia: as três áreas. */
-  if (igreja.planoTeste) return areasTeste(igreja).includes(usuario.tipo);
-  return PLANOS[tipoPlano(igreja)].areas.includes(usuario.tipo);
+  /* Sem área pedida vale o tipo do login, como antes. Com área pedida,
+     pastor (administrativo) entra nos três níveis pelo e-mail dele,
+     sempre respeitando plano e dias liberados da igreja. */
+  const alvo = area || usuario.tipo;
+  if (!areasDoUsuario(usuario).includes(alvo)) return false;
+  return areasDoPlano(igreja).includes(alvo);
 }
 /* Por que a pessoa não entrou: bloqueado, atrasado, plano-simples ou null. */
-function motivoBloqueio(usuario, igreja, hoje) {
+function motivoBloqueio(usuario, igreja, hoje, area) {
   const situacao = situacaoPlano(igreja, hoje);
   if (situacao === "bloqueado") return "bloqueado";
   if (!planoAtivo(igreja, hoje)) return "atrasado";
-  if (usuario && !acessoLiberado(usuario, igreja, hoje)) {
+  if (usuario && !acessoLiberado(usuario, igreja, hoje, area)) {
     return igreja.planoTeste ? "area-nao-liberada" : "plano-simples";
   }
   return null;
@@ -959,7 +1061,11 @@ function camposFaltandoDocumento(modeloId, dados) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { pode, areaDoTipo, PLANOS, tipoPlano, valorPlano, rotuloPlano,
+  module.exports = { pode, areaDoTipo, areasDoUsuario, areasDoPlano,
+    areasLiberadasUsuario, papelEfetivo, ordenarDevocionais,
+    devocionaisPublicados, devocionalDoDia, normalizarDevocional, camposFicha,
+    normalizarPedidoSenha, pedidoSenhaValido, redefinirSenhaUsuario,
+    PLANOS, tipoPlano, valorPlano, rotuloPlano,
     planoAtivo, acessoLiberado, motivoBloqueio, situacaoPlano, diasEntreISO,
     AREAS_TESTE, normalizarAreasTeste, areasTeste, rotuloAreas, diasTeste,
     somarDiasISO, vencimentoTeste7Dias, diasRestantesTeste, iniciarTeste,
@@ -1053,6 +1159,17 @@ function padroesIgreja(igreja) {
   igreja.cultos = igreja.cultos || [];
   igreja.pix = igreja.pix || { chave: "", nome: "", banco: "" };
   igreja.devocional = igreja.devocional || { data: "", titulo: "", versiculo: "", texto: "" };
+  igreja.devocionais = Array.isArray(igreja.devocionais) ? igreja.devocionais : [];
+  /* Versões anteriores guardavam um devocional só em igreja.devocional:
+     ele entra na lista publicada, sem perder nada. */
+  if (!igreja.devocionais.length && igreja.devocional.titulo) {
+    igreja.devocionais = [{ id: "devocional-legado-" + igreja.id,
+      data: igreja.devocional.data || "", titulo: igreja.devocional.titulo,
+      versiculo: igreja.devocional.versiculo || "",
+      texto: igreja.devocional.texto || "", autor: "", publicado: true,
+      criadoEm: igreja.devocional.data || "" }];
+  }
+  sincronizarDevocionalLegado(igreja);
   igreja.podcast = igreja.podcast || { titulo: "", descricao: "", audioUrl: "", data: "" };
   igreja.podcasts = Array.isArray(igreja.podcasts) ? igreja.podcasts : [];
   if (typeof igreja.documentoLogo !== "string") igreja.documentoLogo = "";
@@ -1067,6 +1184,14 @@ function padroesIgreja(igreja) {
   }
   sincronizarPodcastLegado(igreja);
   return igreja;
+}
+function sincronizarDevocionalLegado(igreja) {
+  const doDia = devocionalDoDia(igreja, hojeISO());
+  igreja.devocional = doDia
+    ? { data: doDia.data || "", titulo: doDia.titulo || "",
+        versiculo: doDia.versiculo || "", texto: doDia.texto || "" }
+    : { data: "", titulo: "", versiculo: "", texto: "" };
+  return igreja.devocional;
 }
 function sincronizarPodcastLegado(igreja) {
   const semana = episodioDaSemana(igreja);
@@ -1170,6 +1295,8 @@ function conteudoExemplo(estado) {
   estado.documentos = Array.isArray(estado.documentos) ? estado.documentos : [];
   estado.contatosDesenvolvedor = Array.isArray(estado.contatosDesenvolvedor)
     ? estado.contatosDesenvolvedor : [];
+  estado.pedidosSenha = Array.isArray(estado.pedidosSenha)
+    ? estado.pedidosSenha : [];
   estado.parabens = estado.parabens || [];
   estado.pedidos = estado.pedidos || [];
   if (!estado.pedidos.length) estado.pedidos = [
@@ -1226,7 +1353,7 @@ function estadoInicial() {
     lancamentos: exemplos(),
     pedidos: [],
     postagens: [], avisos: [], eventos: [], notificacoes: [], parabens: [],
-    documentos: [], contatosDesenvolvedor: [],
+    documentos: [], contatosDesenvolvedor: [], pedidosSenha: [],
     sessaoUsuarioId: null
   };
 }
@@ -1246,6 +1373,19 @@ const usuarioAtual = () => estado.usuarios.find(u => u.id === estado.sessaoUsuar
 const igrejaAtual = () => { const u = usuarioAtual(); return u ? estado.igrejas.find(i => i.id === u.igrejaId) : null; };
 const lancamentosDaIgreja = () => { const i = igrejaAtual();
   return i ? estado.lancamentos.filter(l => l.igrejaId === i.id) : []; };
+/* Área aberta na sessão: pastor (administrativo) troca entre Suporte,
+   Pastoral e Membro sem sair; os demais ficam na área do login deles.
+   Se a área guardada não estiver liberada pelo plano ou pelos dias,
+   volta para a primeira área liberada da pessoa. */
+function areaAtual() {
+  const usuario = usuarioAtual(), igreja = igrejaAtual();
+  if (!usuario) return null;
+  const liberadas = areasLiberadasUsuario(usuario, igreja, hojeISO());
+  if (liberadas.includes(estado.sessaoArea)) return estado.sessaoArea;
+  if (liberadas.includes(usuario.tipo)) return usuario.tipo;
+  return liberadas[0] || usuario.tipo;
+}
+const papelAtual = () => papelEfetivo(usuarioAtual(), areaAtual());
 
 function recado(texto) {
   const el = $("recado"); el.textContent = texto; el.hidden = false;
@@ -1261,13 +1401,18 @@ function mostrarAcesso() {
   $("aba-entrar").classList.add("ativa"); $("aba-criar").classList.remove("ativa");
   $("form-entrar").hidden = false; $("form-criar").hidden = true;
 }
-function entrarComo(usuario) {
-  estado.sessaoUsuarioId = usuario.id; salvar();
+function entrarComo(usuario, area) {
+  const igreja = estado.igrejas.find(i => i.id === usuario.igrejaId);
+  const liberadas = areasLiberadasUsuario(usuario, igreja, hojeISO());
+  estado.sessaoUsuarioId = usuario.id;
+  estado.sessaoArea = liberadas.includes(area) ? area
+    : liberadas.includes(usuario.tipo) ? usuario.tipo : liberadas[0];
+  salvar();
   $("tela-acesso").hidden = true; $("tela-dono").hidden = true; $("app").hidden = false;
   const teste = !(window.SINODO_CONFIG && window.SINODO_CONFIG.supabaseUrl);
   $("faixa-teste").hidden = !teste;
   ["painel-mes", "lista-mes", "relatorio-mes"].forEach(id => { if (!$(id).value) $(id).value = mesAtual(); });
-  trocarTela(areaDoTipo(usuario.tipo)[0] || "painel"); atualizarTudo();
+  trocarTela(areaDoTipo(areaAtual())[0] || "painel"); atualizarTudo();
   recado("Graça e Paz, " + usuario.nome.split(" ")[0] + "!");
 }
 /* Igreja vencida ou bloqueada: ninguém daquela igreja entra, mas a tela
@@ -1277,10 +1422,10 @@ function entrarComo(usuario) {
    Desenvolvedor: Angel, K.. Igreja no Plano simples em dia: só o Suporte
    entra; Pastoral e Membro veem a mensagem do Plano completo. O aviso
    prévio discreto aparece ao tocar em Falar com o desenvolvedor. */
-function mostrarBloqueioPlano(usuario) {
+function mostrarBloqueioPlano(usuario, area) {
   const igreja = estado.igrejas.find(i => i.id === usuario.igrejaId);
-  const motivo = motivoBloqueio(usuario, igreja, hojeISO());
-  estado.sessaoUsuarioId = null; salvar();
+  const motivo = motivoBloqueio(usuario, igreja, hojeISO(), area);
+  estado.sessaoUsuarioId = null; estado.sessaoArea = null; salvar();
   mostrarAcesso();
   if (motivo === "plano-simples") {
     $("bloqueio-plano-titulo").textContent = "Sua igreja está no Plano simples";
@@ -1300,16 +1445,34 @@ $("fechar-bloqueio-plano").addEventListener("click", () => {
   $("bloqueio-plano").hidden = true;
   $("aviso-desenvolvedor").hidden = true;
 });
-function tentarEntrar(usuario) {
+function tentarEntrar(usuario, area) {
   const igreja = estado.igrejas.find(i => i.id === usuario.igrejaId);
-  if (!acessoLiberado(usuario, igreja, hojeISO())) {
-    mostrarBloqueioPlano(usuario);
+  /* Com área pedida (botão da entrada), ela precisa estar liberada.
+     Sem área pedida, basta uma área liberada para a pessoa: é assim
+     que a sessão guardada do pastor reabre na área em que ele estava. */
+  const liberado = area
+    ? acessoLiberado(usuario, igreja, hojeISO(), area)
+    : areasLiberadasUsuario(usuario, igreja, hojeISO()).length > 0;
+  if (!liberado) {
+    mostrarBloqueioPlano(usuario, area);
     return false;
   }
   $("bloqueio-plano").hidden = true;
-  entrarComo(usuario);
+  entrarComo(usuario, area || estado.sessaoArea);
   return true;
 }
+function trocarArea(area) {
+  const usuario = usuarioAtual(), igreja = igrejaAtual();
+  if (!usuario || !acessoLiberado(usuario, igreja, hojeISO(), area)) {
+    recado("Acesso temporariamente indisponível. Fale com a liderança da sua igreja.");
+    return;
+  }
+  estado.sessaoArea = area; salvar();
+  trocarTela(areaDoTipo(area)[0] || "inicio"); atualizarTudo();
+  recado("Área " + TIPOS[area] + " aberta.");
+}
+document.querySelectorAll("[data-trocar-area]").forEach(botao =>
+  botao.addEventListener("click", () => trocarArea(botao.dataset.trocarArea)));
 $("aba-entrar").addEventListener("click", () => {
   $("aba-entrar").classList.add("ativa"); $("aba-criar").classList.remove("ativa");
   $("form-entrar").hidden = false; $("form-criar").hidden = true;
@@ -1326,11 +1489,99 @@ $("form-entrar").addEventListener("submit", ev => {
   ev.preventDefault();
   const email = $("entrar-email").value.trim().toLowerCase(), senha = $("entrar-senha").value;
   const tipo = $("entrar-tipo").value;
-  const usuario = estado.usuarios.find(u => u.email.toLowerCase() === email && u.senha === senha && u.tipo === tipo);
+  const encontrado = estado.usuarios.find(u => u.email.toLowerCase() === email && u.senha === senha);
+  /* Pastor cadastrado na Pastoral entra pelo e-mail dele nos três
+     níveis; quem é só Membro ou só Suporte não entra em outra área. */
+  const usuario = encontrado && areasDoUsuario(encontrado).includes(tipo)
+    ? encontrado : null;
   if (!usuario) { $("entrar-erro").textContent = "E-mail ou senha inválidos. "
     + "Entre em contato com o desenvolvedor.";
     $("entrar-erro").hidden = false; return; }
-  $("entrar-erro").hidden = true; tentarEntrar(usuario);
+  $("entrar-erro").hidden = true; tentarEntrar(usuario, tipo);
+});
+/* Esqueci minha senha (Junio, 29/12/2026): registra o pedido com
+   código, sem mostrar senha de ninguém e sem fingir envio de e-mail.
+   A Pastoral redefine a senha de todos da igreja dela; Desenvolvedor:
+   Angel, K. redefine a senha do pastor. Com o código, a pessoa cria
+   a senha nova aqui mesmo. */
+function gerarCodigoSenha() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+$("botao-esqueci-senha").addEventListener("click", () => {
+  $("form-codigo-senha").hidden = true;
+  $("esqueci-erro").hidden = true; $("esqueci-sucesso").hidden = true;
+  $("form-esqueci-senha").hidden = false;
+  $("form-esqueci-senha").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("esqueci-email").focus();
+});
+$("voltar-esqueci-senha").addEventListener("click", () => {
+  $("form-esqueci-senha").hidden = true;
+});
+$("botao-tenho-codigo").addEventListener("click", () => {
+  $("form-esqueci-senha").hidden = true;
+  $("codigo-erro").hidden = true; $("codigo-sucesso").hidden = true;
+  $("codigo-email").value = $("esqueci-email").value;
+  $("form-codigo-senha").hidden = false;
+  $("form-codigo-senha").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("codigo-redefinicao").focus();
+});
+$("voltar-codigo-senha").addEventListener("click", () => {
+  $("form-codigo-senha").hidden = true;
+});
+$("form-esqueci-senha").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const email = $("esqueci-email").value.trim().toLowerCase();
+  const usuario = estado.usuarios.find(u => u.email.toLowerCase() === email);
+  $("esqueci-erro").hidden = true;
+  if (usuario) {
+    const igreja = estado.igrejas.find(i => i.id === usuario.igrejaId);
+    estado.pedidosSenha = Array.isArray(estado.pedidosSenha)
+      ? estado.pedidosSenha : [];
+    estado.pedidosSenha.forEach(pedido => {
+      if (pedido.usuarioId === usuario.id && pedido.status !== "atendido") {
+        pedido.status = "atendido";
+      }
+    });
+    const pedido = normalizarPedidoSenha(usuario, igreja,
+      gerarCodigoSenha(), hojeISO());
+    if (pedido) estado.pedidosSenha.push({ id: uid(), ...pedido });
+    salvar();
+  }
+  /* Resposta igual exista ou não o e-mail: ninguém descobre acesso
+     dos outros nem vê senha ou código na entrada. */
+  $("esqueci-sucesso").textContent =
+    "Pedido registrado. A área Pastoral da sua igreja pode redefinir a "
+    + "sua senha; se você é o pastor, Desenvolvedor: Angel, K. redefine. "
+    + "Neste teste nenhum e-mail foi enviado.";
+  $("esqueci-sucesso").hidden = false;
+});
+$("form-codigo-senha").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const email = $("codigo-email").value.trim().toLowerCase();
+  const usuario = estado.usuarios.find(u => u.email.toLowerCase() === email);
+  const pedido = usuario && (estado.pedidosSenha || []).slice().reverse()
+    .find(item => item.usuarioId === usuario.id
+      && pedidoSenhaValido(item, $("codigo-redefinicao").value, hojeISO()));
+  if (!usuario || !pedido) {
+    $("codigo-erro").textContent =
+      "Código inválido ou vencido. Solicite uma nova redefinição.";
+    $("codigo-erro").hidden = false; $("codigo-sucesso").hidden = true;
+    return;
+  }
+  if (!redefinirSenhaUsuario(usuario, $("codigo-nova-senha").value)) {
+    $("codigo-erro").textContent =
+      "A senha nova precisa de pelo menos 6 caracteres.";
+    $("codigo-erro").hidden = false; $("codigo-sucesso").hidden = true;
+    return;
+  }
+  pedido.status = "atendido";
+  salvar();
+  $("codigo-erro").hidden = true;
+  $("codigo-nova-senha").value = ""; $("codigo-redefinicao").value = "";
+  $("codigo-sucesso").textContent =
+    "Senha nova criada. Agora entre com o seu e-mail e a senha nova.";
+  $("codigo-sucesso").hidden = false;
+  $("entrar-email").value = email;
 });
 $("form-criar").addEventListener("submit", ev => {
   ev.preventDefault();
@@ -1399,7 +1650,7 @@ $("form-demo-senha").addEventListener("submit", ev => {
   const mapa = { financeiro: "u-financeiro", administrativo: "u-admin", membro: "u-membro" };
   const usuario = estado.usuarios.find(u => u.id === mapa[demoPendente]);
   $("form-demo-senha").hidden = true;
-  if (usuario) tentarEntrar(usuario);
+  if (usuario) tentarEntrar(usuario, demoPendente);
 });
 /* Falar com o desenvolvedor (Junio, 29/12/2026, versão final): em vez
    de mandar por e-mail, o pedido fica guardado e aparece com
@@ -1453,19 +1704,27 @@ $("form-contato-desenvolvedor").addEventListener("submit", ev => {
   $("contato-mensagem").value = "";
 });
 $("botao-sair").addEventListener("click", () => {
-  estado.sessaoUsuarioId = null; salvar(); mostrarAcesso();
+  estado.sessaoUsuarioId = null; estado.sessaoArea = null; salvar(); mostrarAcesso();
 });
 
 /* ---------- navegação ---------- */
 function trocarTela(nome) {
   const usuario = usuarioAtual();
-  if (nome === "documentos" && (!usuario || usuario.tipo !== "administrativo")) {
-    nome = usuario ? (areaDoTipo(usuario.tipo)[0] || "inicio") : "inicio";
-  }
+  const telas = areaDoTipo(areaAtual());
+  if (!telas.includes(nome)) nome = telas[0] || "inicio";
   document.querySelectorAll(".menu button").forEach(b => b.classList.toggle("ativo", b.dataset.tela === nome));
   document.querySelectorAll("#conteudo-app > .tela").forEach(tela => { tela.hidden = true; });
-  const alvo = $(nome === "acesso" ? "tela-acesso-usuarios" : "tela-" + nome);
+  /* Botão Membros lá em cima na Pastoral (Junio, 29/12/2026): vai
+     direto para a parte de membros e fichas, dentro de Usuários e
+     acessos. */
+  const alvo = $(nome === "acesso" || nome === "membros"
+    ? "tela-acesso-usuarios" : "tela-" + nome);
   if (alvo) alvo.hidden = false;
+  if (nome === "membros") {
+    const bloco = $("bloco-membros");
+    if (bloco) requestAnimationFrame(() =>
+      bloco.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
 }
 document.querySelectorAll(".menu button").forEach(b =>
   b.addEventListener("click", () => { trocarTela(b.dataset.tela); atualizarTudo(); }));
@@ -1473,18 +1732,32 @@ document.querySelectorAll(".menu button").forEach(b =>
 function atualizarTudo() {
   const usuario = usuarioAtual(), igreja = igrejaAtual();
   if (!usuario || !igreja) return;
+  const area = areaAtual();
+  const liberadas = areasLiberadasUsuario(usuario, igreja, hojeISO());
   $("topo-igreja").textContent = igreja.nome;
-  $("topo-nome").textContent = usuario.nome + " · " + TIPOS[usuario.tipo]
-    + (usuario.tipo === "financeiro" ? " (" + PAPEIS[usuario.papel] + ")" : "");
+  $("topo-nome").textContent = usuario.nome + " · " + TIPOS[area]
+    + (area === "financeiro" && papelAtual() ? " (" + PAPEIS[papelAtual()] + ")" : "");
+  /* Seletor de áreas: só aparece para quem tem mais de uma liberada,
+     que é o pastor cadastrado na Pastoral. */
+  const seletor = $("seletor-areas");
+  if (seletor) {
+    seletor.hidden = liberadas.length < 2;
+    seletor.querySelectorAll("[data-trocar-area]").forEach(botao => {
+      botao.hidden = !liberadas.includes(botao.dataset.trocarArea);
+      botao.classList.toggle("ativa", botao.dataset.trocarArea === area);
+      botao.setAttribute("aria-pressed",
+        botao.dataset.trocarArea === area ? "true" : "false");
+    });
+  }
   document.querySelectorAll(".menu button").forEach(b => {
-    b.hidden = !(b.dataset.area || "").split(" ").includes(usuario.tipo);
+    b.hidden = !(b.dataset.area || "").split(" ").includes(area);
   });
-  $("busca-global").hidden = usuario.tipo === "financeiro";
-  $("acoes-lancar").hidden = !pode(usuario.papel, "lancar");
-  $("aviso-so-ver").hidden = pode(usuario.papel, "lancar");
-  if (usuario.tipo === "financeiro") { desenharPainel(); desenharLista(); desenharRelatorio(); }
-  if (usuario.tipo === "administrativo") { desenharAcesso(); desenharDocumentos(); }
-  if (usuario.tipo !== "financeiro") desenharComunidade();
+  $("busca-global").hidden = area === "financeiro";
+  $("acoes-lancar").hidden = !pode(papelAtual(), "lancar");
+  $("aviso-so-ver").hidden = area !== "financeiro" || pode(papelAtual(), "lancar");
+  if (area === "financeiro") { desenharPainel(); desenharLista(); desenharRelatorio(); }
+  if (area === "administrativo") { desenharAcesso(); desenharDocumentos(); }
+  if (area !== "financeiro") desenharComunidade();
 }
 
 /* ---------- painel ---------- */
@@ -1551,7 +1824,7 @@ function desenharLista() {
       <div class="valor ${l.tipo}">${l.tipo === "entrada" ? "+" : "−"} ${fmt(l.valor)}</div>
       <div class="item-acoes">
         ${l.comprovante ? `<button type="button" data-acao="comprovante" data-id="${l.id}">Comprovante</button>` : ""}
-        ${pode(usuario.papel, "editar") ? `<button type="button" data-acao="editar" data-id="${l.id}">Editar</button>
+        ${pode(papelAtual(), "editar") ? `<button type="button" data-acao="editar" data-id="${l.id}">Editar</button>
         <button type="button" class="perigo" data-acao="excluir" data-id="${l.id}">Excluir</button>` : ""}
       </div>
     </div></li>`).join("");
@@ -1621,8 +1894,8 @@ $("form-lancamento").addEventListener("submit", ev => {
   ev.preventDefault();
   const usuario = usuarioAtual(), igreja = igrejaAtual();
   const id = $("lanc-id").value;
-  if (id && !pode(usuario.papel, "editar")) return;
-  if (!id && !pode(usuario.papel, "lancar")) return;
+  if (id && !pode(papelAtual(), "editar")) return;
+  if (!id && !pode(papelAtual(), "lancar")) return;
   const valor = Number(String($("lanc-valor").value).replace(",", "."));
   if (!(valor > 0)) { $("lanc-erro").textContent = "Informe um valor maior que zero."; $("lanc-erro").hidden = false; return; }
   const dados = { igrejaId: igreja.id, tipo: $("lanc-tipo").value, categoria: $("lanc-categoria").value,
@@ -1707,12 +1980,14 @@ $("botao-pdf").addEventListener("click", () => {
 /* ---------- acesso e unidades ---------- */
 function desenharAcesso() {
   const usuario = usuarioAtual(), igreja = igrejaAtual();
-  const administrativo = usuario.tipo === "administrativo";
+  const administrativo = areaAtual() === "administrativo";
   $("form-usuario").hidden = !administrativo;
   $("bloco-unidades").hidden = !administrativo;
   $("form-igreja").hidden = !administrativo;
   $("bloco-pedidos").hidden = !administrativo;
   $("bloco-membros").hidden = !administrativo;
+  $("bloco-pedidos-senha").hidden = !administrativo;
+  if (!administrativo) $("form-redefinir-senha-pastoral").hidden = true;
   const situacao = situacaoPlano(igreja, hojeISO());
   $("plano-status").textContent = ((igreja.plano || igreja.planoTeste)
       ? rotuloPlano(igreja)
@@ -1731,21 +2006,21 @@ function desenharAcesso() {
   $("igreja-horarios").value = igreja.horarios || "";
   $("igreja-cultos").value = (igreja.cultos || []).map(c =>
     [DIAS_SEMANA[c.diaSemana], c.hora, c.unidade, c.endereco, c.nome].join(" | ")).join("\n");
-  $("igreja-devocional-titulo").value = igreja.devocional.titulo || "";
-  $("igreja-devocional-versiculo").value = igreja.devocional.versiculo || "";
-  $("igreja-devocional-texto").value = igreja.devocional.texto || "";
   $("igreja-pix-chave").value = igreja.pix.chave || "";
   $("igreja-pix-nome").value = igreja.pix.nome || "";
   $("igreja-pix-banco").value = igreja.pix.banco || "";
   const pessoas = estado.usuarios.filter(u => u.igrejaId === igreja.id);
   $("lista-usuarios").innerHTML = pessoas.map(u => `<li>
-    <div class="info"><div class="titulo">${esc(u.nome)} <span class="etiqueta papel">${esc(TIPOS[u.tipo])}${u.tipo === "financeiro" ? " · " + esc(PAPEIS[u.papel]) : ""}</span></div>
+    <div class="info"><div class="titulo">${esc(u.nome)} <span class="etiqueta papel">${u.tipo === "administrativo" ? "Pastoral · Suporte e Membro" : esc(TIPOS[u.tipo])}${u.tipo === "financeiro" ? " · " + esc(PAPEIS[u.papel]) : ""}</span></div>
     <div class="detalhe">${esc(u.email)}${u.id === usuario.id ? " · você" : ""}</div></div>
-    ${administrativo && u.id !== usuario.id ? `<div class="item-acoes">
-      ${u.tipo === "financeiro" ? `<select data-papel="${u.id}" aria-label="Papel no Suporte de ${esc(u.nome)}">
+    ${administrativo ? `<div class="item-acoes">
+      <button type="button" data-redefinir-senha="${u.id}">Redefinir senha</button>
+      ${u.id !== usuario.id && u.tipo === "financeiro" ? `<select data-papel="${u.id}" aria-label="Papel no Suporte de ${esc(u.nome)}">
         ${["ver", "lancar", "editar"].map(papel => `<option value="${papel}"${u.papel === papel ? " selected" : ""}>${PAPEIS[papel]}</option>`).join("")}
       </select>` : ""}
-      <button type="button" class="perigo" data-remover="${u.id}">Retirar acesso</button></div>` : ""}
+      ${u.id !== usuario.id
+        ? `<button type="button" class="perigo" data-remover="${u.id}">Retirar acesso</button>` : ""}
+    </div>` : ""}
     </li>`).join("");
   $("lista-unidades").innerHTML = igreja.unidades.map(u => {
     const info = (igreja.unidadesInfo || {})[u] || {};
@@ -1782,6 +2057,7 @@ function desenharAcesso() {
         ${ficha.endereco ? "<br>Endereço: " + esc(ficha.endereco) : ""}
         ${ficha.ministerio ? "<br>Ministério: " + esc(ficha.ministerio) : ""}</div></div>
       <div class="item-acoes">
+        <button type="button" data-ficha-pdf="${membro.id}">Baixar ficha (PDF)</button>
         ${telefoneDigitos.length >= 10
           ? `<a class="botao claro pequeno" target="_blank" rel="noopener"
                href="https://wa.me/55${telefoneDigitos}">Abrir WhatsApp</a>` : ""}
@@ -1790,12 +2066,25 @@ function desenharAcesso() {
                href="https://waze.com/ul?q=${encodeURIComponent(ficha.endereco)}&navigate=yes">Abrir no Waze</a>` : ""}
       </div></li>`;
   }).join("");
+  const pedidosSenha = (estado.pedidosSenha || [])
+    .filter(pedido => pedido.igrejaId === igreja.id && pedido.status !== "atendido")
+    .slice().reverse();
+  $("lista-pedidos-senha").innerHTML = pedidosSenha.map(pedido => `<li>
+    <div class="info"><div class="titulo">${esc(pedido.nome)}
+      <span class="etiqueta">PEDIDO DE SENHA</span></div>
+    <div class="detalhe">${esc(pedido.email)} · ${esc(TIPOS[pedido.tipo] || "")}
+      ${pedido.data ? " · em " + dataBR(pedido.data) : ""}</div></div>
+    <div class="item-acoes">
+      <button type="button" data-pedido-senha-redefinir="${pedido.usuarioId}">Redefinir senha</button>
+      <button type="button" data-pedido-senha-atendido="${pedido.id}">Marcar atendido</button>
+    </div></li>`).join("");
+  $("pedidos-senha-vazio").hidden = pedidosSenha.length > 0;
 }
 /* ---------- comunidade (membro e Pastoral; sem jogos) ---------- */
 const DIAS_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const daIgreja = lista => { const i = igrejaAtual();
   return i ? (lista || []).filter(item => item.igrejaId === i.id) : []; };
-const ehPastoral = () => { const u = usuarioAtual(); return !!u && u.tipo === "administrativo"; };
+const ehPastoral = () => !!usuarioAtual() && areaAtual() === "administrativo";
 function etiquetaCargo(cargo) {
   return /pastor/i.test(cargo || "") ? ` <span class="etiqueta cargo">${esc(cargo)}</span>` : "";
 }
@@ -2141,14 +2430,135 @@ $("lista-oracoes").addEventListener("click", ev => {
 });
 
 /* devocional, podcast e Pix */
+/* Devocional publicado pela Pastoral (Junio, 29/12/2026): na tela
+   Devocional a Pastoral escreve título, versículo, texto e data,
+   publica para os membros, edita e exclui. O membro vê o do dia em
+   destaque e os anteriores em lista. Pastor na área Membro vê como
+   membro, sem o formulário. */
+function itemDevocional(devocional, pastoral) {
+  const hoje = hojeISO();
+  const agendado = devocional.data && devocional.data > hoje;
+  return `<li><div class="info">
+    <div class="titulo">${esc(devocional.titulo)}
+      ${devocional.data === hoje ? '<span class="etiqueta">⭐ DO DIA</span>' : ""}
+      ${agendado ? '<span class="etiqueta papel">Agendado</span>' : ""}</div>
+    <div class="detalhe">${devocional.data ? dataBR(devocional.data) : ""}
+      ${devocional.versiculo ? " · " + esc(devocional.versiculo) : ""}
+      ${devocional.autor ? "<br>Por " + esc(devocional.autor) : ""}
+      <br>${esc(devocional.texto)}</div></div>
+    ${pastoral ? `<div class="item-acoes">
+      <button type="button" data-devocional-editar="${devocional.id}">Editar</button>
+      <button type="button" class="perigo" data-devocional-excluir="${devocional.id}">Excluir</button>
+    </div>` : ""}</li>`;
+}
+function desenharDevocional() {
+  const igreja = igrejaAtual(); if (!igreja) return;
+  sincronizarDevocionalLegado(igreja);
+  const doDia = devocionalDoDia(igreja, hojeISO());
+  $("devocional-data").textContent = doDia && doDia.data ? dataBR(doDia.data) : "";
+  $("devocional-titulo").textContent = doDia ? doDia.titulo : "Devocional do dia";
+  $("devocional-versiculo").textContent = doDia ? (doDia.versiculo || "") : "";
+  $("devocional-texto").textContent = doDia ? doDia.texto
+    : "A área Pastoral ainda não colocou o devocional de hoje.";
+  $("devocional-autor").textContent = doDia && doDia.autor ? "Por " + doDia.autor : "";
+  const pastoral = ehPastoral();
+  $("form-devocional").hidden = !pastoral;
+  $("bloco-devocionais-pastoral").hidden = !pastoral;
+  if (pastoral && !$("devocional-nova-data").value
+      && !$("devocional-editando-id").value) {
+    $("devocional-nova-data").value = hojeISO();
+  }
+  const todos = ordenarDevocionais(igreja.devocionais || []);
+  $("lista-devocionais-pastoral").innerHTML =
+    todos.map(d => itemDevocional(d, true)).join("");
+  $("devocionais-pastoral-vazio").hidden = todos.length > 0;
+  const anteriores = devocionaisPublicados(igreja, hojeISO())
+    .filter(d => !doDia || d.id !== doDia.id);
+  $("lista-devocionais-anteriores").innerHTML =
+    anteriores.map(d => itemDevocional(d, false)).join("");
+  $("devocionais-anteriores-vazio").hidden = anteriores.length > 0;
+}
+function limparFormDevocional() {
+  $("devocional-editando-id").value = "";
+  $("devocional-novo-titulo").value = "";
+  $("devocional-novo-versiculo").value = "";
+  $("devocional-nova-data").value = hojeISO();
+  $("devocional-novo-texto").value = "";
+  $("devocional-erro").hidden = true;
+  $("devocional-form-titulo").textContent = "Publicar devocional";
+  $("botao-publicar-devocional").textContent = "Publicar para os membros";
+  $("botao-cancelar-devocional").hidden = true;
+}
+$("form-devocional").addEventListener("submit", ev => {
+  ev.preventDefault();
+  if (!ehPastoral()) return;
+  const usuario = usuarioAtual(), igreja = igrejaAtual();
+  const dados = normalizarDevocional({
+    titulo: $("devocional-novo-titulo").value,
+    versiculo: $("devocional-novo-versiculo").value,
+    data: $("devocional-nova-data").value,
+    texto: $("devocional-novo-texto").value
+  }, hojeISO());
+  if (!dados) {
+    $("devocional-erro").textContent =
+      "Preencha título, data e texto do devocional.";
+    $("devocional-erro").hidden = false;
+    return;
+  }
+  igreja.devocionais = Array.isArray(igreja.devocionais) ? igreja.devocionais : [];
+  const editandoId = $("devocional-editando-id").value;
+  const existente = editandoId
+    ? igreja.devocionais.find(d => d.id === editandoId) : null;
+  if (existente) {
+    Object.assign(existente, dados, { autor: existente.autor || usuario.nome });
+  } else {
+    igreja.devocionais.push({ id: uid(), ...dados, autor: usuario.nome,
+      criadoEm: new Date().toISOString() });
+  }
+  sincronizarDevocionalLegado(igreja);
+  if (!salvar()) return;
+  limparFormDevocional();
+  atualizarTudo();
+  recado(existente ? "Devocional atualizado para os membros."
+    : dados.data > hojeISO()
+      ? "Devocional agendado para " + dataBR(dados.data) + "."
+      : "Devocional publicado para os membros.");
+});
+$("botao-cancelar-devocional").addEventListener("click", () => {
+  if (!ehPastoral()) return;
+  limparFormDevocional();
+});
+$("lista-devocionais-pastoral").addEventListener("click", ev => {
+  if (!ehPastoral()) return;
+  const igreja = igrejaAtual();
+  const editar = ev.target.closest("button[data-devocional-editar]");
+  const excluir = ev.target.closest("button[data-devocional-excluir]");
+  const botao = editar || excluir; if (!botao) return;
+  const id = botao.dataset.devocionalEditar || botao.dataset.devocionalExcluir;
+  const devocional = (igreja.devocionais || []).find(d => d.id === id);
+  if (!devocional) return;
+  if (editar) {
+    $("devocional-editando-id").value = devocional.id;
+    $("devocional-novo-titulo").value = devocional.titulo || "";
+    $("devocional-novo-versiculo").value = devocional.versiculo || "";
+    $("devocional-nova-data").value = devocional.data || hojeISO();
+    $("devocional-novo-texto").value = devocional.texto || "";
+    $("devocional-erro").hidden = true;
+    $("devocional-form-titulo").textContent = "Editar devocional";
+    $("botao-publicar-devocional").textContent = "Salvar devocional";
+    $("botao-cancelar-devocional").hidden = false;
+    $("form-devocional").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("devocional-novo-titulo").focus();
+  } else if (confirm("Excluir o devocional \"" + devocional.titulo + "\"?")) {
+    igreja.devocionais = igreja.devocionais.filter(d => d.id !== devocional.id);
+    sincronizarDevocionalLegado(igreja);
+    salvar(); limparFormDevocional(); atualizarTudo();
+    recado("Devocional excluído.");
+  }
+});
 function desenharDevocionalPodcastPix() {
   const igreja = igrejaAtual();
-  $("devocional-data").textContent = igreja.devocional.data
-    ? dataBR(igreja.devocional.data) : "";
-  $("devocional-titulo").textContent = igreja.devocional.titulo || "Devocional do dia";
-  $("devocional-versiculo").textContent = igreja.devocional.versiculo || "";
-  $("devocional-texto").textContent = igreja.devocional.texto
-    || "A área Pastoral ainda não colocou o devocional de hoje.";
+  desenharDevocional();
   desenharPodcast();
   $("pix-chave").textContent = igreja.pix.chave || "—";
   $("pix-nome").textContent = igreja.pix.nome || "";
@@ -3361,9 +3771,7 @@ $("form-igreja").addEventListener("submit", ev => {
       unidade: partes[2] || igreja.unidades[0], endereco: partes[3] || "" });
   });
   if (cultos.length) igreja.cultos = cultos;
-  igreja.devocional = { data: hojeISO(), titulo: $("igreja-devocional-titulo").value.trim(),
-    versiculo: $("igreja-devocional-versiculo").value.trim(),
-    texto: $("igreja-devocional-texto").value.trim() };
+  /* Devocional é publicado na tela Devocional, não aqui. */
   igreja.pix = { chave: $("igreja-pix-chave").value.trim(),
     nome: $("igreja-pix-nome").value.trim(), banco: $("igreja-pix-banco").value.trim() };
   salvar(); atualizarTudo(); recado("Dados da igreja salvos.");
@@ -3385,7 +3793,119 @@ $("lista-unidades").addEventListener("change", ev => {
     salvar(); recado("Foto de " + unidade + " salva.");
   }
 });
+/* Fichas em PDF (Junio, 29/12/2026), além do CSV: ficha de um membro
+   e lista de fichas, geradas no próprio app como os documentos, sem
+   depender da janela de imprimir do celular. Só a área Pastoral
+   exporta: telefone e endereço nunca saem para quem não é Pastoral. */
+function membrosComFicha() {
+  const igreja = igrejaAtual();
+  return estado.usuarios
+    .filter(u => u.igrejaId === igreja.id && u.tipo !== "financeiro")
+    .slice().sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+}
+function montarPaginasFichasCanvas(membros, titulo) {
+  const igreja = igrejaAtual();
+  const margemX = 110, larguraTexto = FOLHA_LARGURA - margemX * 2;
+  const topo = 250, limiteInferior = FOLHA_ALTURA - 130;
+  const medidor = document.createElement("canvas").getContext("2d");
+  const blocos = membros.map(membro => {
+    const linhas = [];
+    medidor.font = "bold 40px Georgia, serif";
+    quebrarLinhasCanvas(medidor, membro.nome || "Sem nome", larguraTexto)
+      .forEach(texto => linhas.push({ texto, fonte: medidor.font,
+        cor: "#12294d", altura: 54 }));
+    camposFicha(membro, dataBR).slice(1).forEach(([rotulo, valor]) => {
+      medidor.font = "30px Georgia, serif";
+      quebrarLinhasCanvas(medidor, rotulo + ": " + (valor || "—"), larguraTexto)
+        .forEach(texto => linhas.push({ texto, fonte: medidor.font,
+          cor: "#1d2430", altura: 44 }));
+    });
+    return { linhas, altura: linhas.reduce((soma, l) => soma + l.altura, 0) + 46 };
+  });
+  const paginas = [];
+  let tela = null, ctx = null, y = topo;
+  const novaPagina = () => {
+    tela = document.createElement("canvas");
+    tela.width = FOLHA_LARGURA; tela.height = FOLHA_ALTURA;
+    ctx = tela.getContext("2d");
+    ctx.fillStyle = "#fffdf7"; ctx.fillRect(0, 0, FOLHA_LARGURA, FOLHA_ALTURA);
+    retanguloFolha(ctx, 20, "#c9a227", 5);
+    retanguloFolha(ctx, 34, "#c9a227", 2);
+    ctx.fillStyle = "#12294d"; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.font = "bold 44px Georgia, serif";
+    ctx.fillText("SINODO", FOLHA_LARGURA / 2, 70);
+    ctx.font = "bold 34px Georgia, serif";
+    quebrarLinhasCanvas(ctx, igreja.nome, larguraTexto).slice(0, 1)
+      .forEach(texto => ctx.fillText(texto, FOLHA_LARGURA / 2, 132));
+    ctx.font = "30px Georgia, serif"; ctx.fillStyle = "#5c6575";
+    ctx.fillText(titulo + " · " + dataBR(hojeISO()), FOLHA_LARGURA / 2, 182);
+    paginas.push(tela);
+    y = topo;
+  };
+  novaPagina();
+  blocos.forEach(bloco => {
+    if (y + bloco.altura > limiteInferior && y > topo) novaPagina();
+    bloco.linhas.forEach(linha => {
+      if (y + linha.altura > limiteInferior && y > topo) novaPagina();
+      ctx.save();
+      ctx.font = linha.fonte; ctx.fillStyle = linha.cor;
+      ctx.textAlign = "left"; ctx.textBaseline = "top";
+      ctx.fillText(linha.texto, margemX, y);
+      ctx.restore();
+      y += linha.altura;
+    });
+    ctx.save();
+    ctx.strokeStyle = "#c9a227"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(margemX, y + 14);
+    ctx.lineTo(FOLHA_LARGURA - margemX, y + 14); ctx.stroke();
+    ctx.restore();
+    y += 46;
+  });
+  paginas.forEach((pagina, indice) => {
+    const contexto = pagina.getContext("2d");
+    contexto.fillStyle = "#5c6575"; contexto.textAlign = "center";
+    contexto.textBaseline = "top"; contexto.font = "26px Georgia, serif";
+    contexto.fillText("Página " + (indice + 1) + " de " + paginas.length,
+      FOLHA_LARGURA / 2, FOLHA_ALTURA - 86);
+  });
+  return paginas;
+}
+async function baixarPdfFichas(membros, titulo, nomeArquivo) {
+  if (!ehPastoral()) return;
+  if (!membros.length) { recado("Nenhuma ficha para exportar."); return; }
+  try {
+    recado("Gerando o PDF das fichas...");
+    const paginas = montarPaginasFichasCanvas(membros, titulo);
+    const jpegs = [];
+    for (const pagina of paginas) jpegs.push(await canvasParaJpeg(pagina));
+    const blob = montarPdfImagens(jpegs);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = nomeArquivo;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    recado(membros.length === 1 ? "Ficha em PDF baixada."
+      : "Fichas em PDF baixadas.");
+  } catch (_) {
+    recado("Não consegui gerar o PDF neste aparelho. Tente o CSV.");
+  }
+}
+$("lista-membros").addEventListener("click", ev => {
+  if (!ehPastoral()) return;
+  const botao = ev.target.closest("button[data-ficha-pdf]"); if (!botao) return;
+  const membro = membrosComFicha().find(u => u.id === botao.dataset.fichaPdf);
+  if (!membro) return;
+  const arquivo = "sinodo-ficha-" + semAcento(membro.nome)
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".pdf";
+  baixarPdfFichas([membro], "Ficha de membro", arquivo);
+});
+$("botao-exportar-fichas-pdf").addEventListener("click", () => {
+  if (!ehPastoral()) return;
+  baixarPdfFichas(membrosComFicha(), "Fichas de membros",
+    "sinodo-fichas-membros.pdf");
+});
 $("botao-exportar-fichas").addEventListener("click", () => {
+  if (!ehPastoral()) return;
   const igreja = igrejaAtual();
   const linhas = [["Nome", "E-mail", "Login", "Nascimento", "Telefone", "Endereço",
     "Congregação", "Batismo", "Cargo", "Ministério", "Estado civil", "Como conheceu"]];
@@ -3406,13 +3926,69 @@ $("lista-usuarios").addEventListener("change", ev => {
   const pessoa = estado.usuarios.find(u => u.id === select.dataset.papel);
   if (pessoa) { pessoa.papel = select.value; salvar(); atualizarTudo(); recado("Papel de " + pessoa.nome + " atualizado."); }
 });
+function abrirRedefinirSenhaPastoral(usuarioId) {
+  if (!ehPastoral()) return;
+  const igreja = igrejaAtual();
+  const pessoa = estado.usuarios.find(u => u.id === usuarioId
+    && u.igrejaId === igreja.id);
+  if (!pessoa) return;
+  $("redefinir-usuario-id").value = pessoa.id;
+  $("redefinir-quem").textContent = "Redefinir a senha de " + pessoa.nome
+    + " (" + pessoa.email + " · " + TIPOS[pessoa.tipo] + "). "
+    + "A senha atual não é mostrada.";
+  $("redefinir-nova-senha").value = "";
+  $("redefinir-erro").hidden = true;
+  $("form-redefinir-senha-pastoral").hidden = false;
+  $("form-redefinir-senha-pastoral").scrollIntoView(
+    { behavior: "smooth", block: "center" });
+  $("redefinir-nova-senha").focus();
+}
 $("lista-usuarios").addEventListener("click", ev => {
+  const redefinir = ev.target.closest("button[data-redefinir-senha]");
+  if (redefinir) { abrirRedefinirSenhaPastoral(redefinir.dataset.redefinirSenha); return; }
   const botao = ev.target.closest("button[data-remover]"); if (!botao) return;
   const pessoa = estado.usuarios.find(u => u.id === botao.dataset.remover);
   if (pessoa && confirm("Retirar o acesso de " + pessoa.nome + " ao caixa?")) {
     estado.usuarios = estado.usuarios.filter(u => u.id !== pessoa.id);
     salvar(); atualizarTudo(); recado("Acesso retirado.");
   }
+});
+$("lista-pedidos-senha").addEventListener("click", ev => {
+  if (!ehPastoral()) return;
+  const redefinir = ev.target.closest("button[data-pedido-senha-redefinir]");
+  const atendido = ev.target.closest("button[data-pedido-senha-atendido]");
+  if (redefinir) {
+    abrirRedefinirSenhaPastoral(redefinir.dataset.pedidoSenhaRedefinir);
+  } else if (atendido) {
+    const pedido = (estado.pedidosSenha || [])
+      .find(item => item.id === atendido.dataset.pedidoSenhaAtendido);
+    if (pedido) { pedido.status = "atendido"; salvar(); atualizarTudo(); }
+  }
+});
+$("cancelar-redefinir-senha").addEventListener("click", () => {
+  $("form-redefinir-senha-pastoral").hidden = true;
+  $("redefinir-nova-senha").value = "";
+});
+$("form-redefinir-senha-pastoral").addEventListener("submit", ev => {
+  ev.preventDefault();
+  if (!ehPastoral()) return;
+  const igreja = igrejaAtual();
+  const pessoa = estado.usuarios.find(u =>
+    u.id === $("redefinir-usuario-id").value && u.igrejaId === igreja.id);
+  if (!pessoa || !redefinirSenhaUsuario(pessoa, $("redefinir-nova-senha").value)) {
+    $("redefinir-erro").textContent =
+      "Escolha a pessoa e informe uma senha nova com pelo menos 6 caracteres.";
+    $("redefinir-erro").hidden = false;
+    return;
+  }
+  (estado.pedidosSenha || []).forEach(pedido => {
+    if (pedido.usuarioId === pessoa.id) pedido.status = "atendido";
+  });
+  salvar();
+  $("form-redefinir-senha-pastoral").hidden = true;
+  $("redefinir-nova-senha").value = "";
+  atualizarTudo();
+  recado("Senha de " + pessoa.nome + " redefinida. Entregue a senha nova só para a pessoa.");
 });
 $("form-usuario").addEventListener("submit", ev => {
   ev.preventDefault();
@@ -3577,6 +4153,35 @@ function desenharSolicitacoesDono() {
       </div></div></li>`;
   }).join("");
 }
+function desenharSenhaDono() {
+  const pedidos = (estado.pedidosSenha || [])
+    .filter(pedido => pedido.status !== "atendido").slice().reverse();
+  $("lista-dono-pedidos-senha").innerHTML = pedidos.map(pedido => `<li>
+    <div class="info"><div class="titulo">${esc(pedido.nome)}
+      <span class="etiqueta">PEDIDO DE SENHA</span></div>
+    <div class="detalhe">${esc(pedido.email)} · ${esc(TIPOS[pedido.tipo] || "")}
+      ${pedido.igrejaNome ? " · " + esc(pedido.igrejaNome) : ""}
+      ${pedido.data ? " · em " + dataBR(pedido.data) : ""}
+      ${pedido.tipo !== "administrativo"
+        ? "<br>A Pastoral da igreja redefine esta senha." : ""}</div></div>
+    <div class="item-acoes">
+      ${pedido.tipo === "administrativo"
+        ? `<button type="button" data-dono-pedido-senha="${pedido.usuarioId}">Redefinir senha do pastor</button>` : ""}
+      <button type="button" data-dono-pedido-senha-atendido="${pedido.id}">Marcar atendido</button>
+    </div></li>`).join("");
+  $("dono-pedidos-senha-vazio").hidden = pedidos.length > 0;
+  const pastores = estado.usuarios.filter(u => u.tipo === "administrativo")
+    .slice().sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+  const selecionado = $("dono-redefinir-pastor").value;
+  $("dono-redefinir-pastor").innerHTML = pastores.map(pastor => {
+    const igreja = estado.igrejas.find(i => i.id === pastor.igrejaId);
+    return `<option value="${pastor.id}">${esc(pastor.nome)} · ${esc(pastor.email)}`
+      + `${igreja ? " · " + esc(igreja.nome) : ""}</option>`;
+  }).join("");
+  if (pastores.some(pastor => pastor.id === selecionado)) {
+    $("dono-redefinir-pastor").value = selecionado;
+  }
+}
 function desenharDono() {
   if (!donoAutenticado) return;
   const hoje = hojeISO();
@@ -3587,6 +4192,7 @@ function desenharDono() {
       || s.startsWith("teste de ")).length;
   desenharContatosDono();
   desenharSolicitacoesDono();
+  desenharSenhaDono();
   $("dono-total-bloqueadas").textContent =
     situacoes.filter(s => s === "atrasado" || s === "bloqueado").length;
   const busca = semAcento($("dono-busca").value.trim());
@@ -3805,6 +4411,48 @@ $("lista-dono-contatos").addEventListener("click", ev => {
   salvar(); desenharDono();
   recado("Pedido de contato marcado como " + contato.status + ".");
 });
+$("lista-dono-pedidos-senha").addEventListener("click", ev => {
+  if (!donoAutenticado) return;
+  const redefinir = ev.target.closest("button[data-dono-pedido-senha]");
+  const atendido = ev.target.closest("button[data-dono-pedido-senha-atendido]");
+  if (redefinir) {
+    $("dono-redefinir-pastor").value = redefinir.dataset.donoPedidoSenha;
+    $("dono-redefinir-erro").hidden = true;
+    $("dono-redefinir-sucesso").hidden = true;
+    $("form-dono-redefinir-senha").scrollIntoView(
+      { behavior: "smooth", block: "center" });
+    $("dono-redefinir-nova-senha").focus();
+  } else if (atendido) {
+    const pedido = (estado.pedidosSenha || [])
+      .find(item => item.id === atendido.dataset.donoPedidoSenhaAtendido);
+    if (pedido) { pedido.status = "atendido"; salvar(); desenharDono(); }
+  }
+});
+$("form-dono-redefinir-senha").addEventListener("submit", ev => {
+  ev.preventDefault();
+  if (!donoAutenticado) return;
+  const pastor = estado.usuarios.find(u =>
+    u.id === $("dono-redefinir-pastor").value && u.tipo === "administrativo");
+  if (!pastor
+      || !redefinirSenhaUsuario(pastor, $("dono-redefinir-nova-senha").value)) {
+    $("dono-redefinir-erro").textContent =
+      "Escolha o pastor e informe uma senha nova com pelo menos 6 caracteres.";
+    $("dono-redefinir-erro").hidden = false;
+    $("dono-redefinir-sucesso").hidden = true;
+    return;
+  }
+  (estado.pedidosSenha || []).forEach(pedido => {
+    if (pedido.usuarioId === pastor.id) pedido.status = "atendido";
+  });
+  salvar();
+  $("dono-redefinir-nova-senha").value = "";
+  $("dono-redefinir-erro").hidden = true;
+  desenharDono();
+  $("dono-redefinir-sucesso").textContent =
+    "Senha de " + pastor.nome + " redefinida. Entregue a senha nova só para o pastor.";
+  $("dono-redefinir-sucesso").hidden = false;
+  recado("Senha do pastor redefinida.");
+});
 $("lista-dono-solicitacoes").addEventListener("click", ev => {
   const botao = ev.target.closest("button[data-solicitacao-aprovar], button[data-solicitacao-recusar]");
   if (!botao || !donoAutenticado) return;
@@ -3858,7 +4506,7 @@ $("lista-dono-igrejas").addEventListener("click", ev => {
       + " dessa igreja entra até você liberar. As outras igrejas não são afetadas.")) return;
     bloquearIgreja(igreja);
     const sessao = usuarioAtual();
-    if (sessao && sessao.igrejaId === igreja.id) estado.sessaoUsuarioId = null;
+    if (sessao && sessao.igrejaId === igreja.id) { estado.sessaoUsuarioId = null; estado.sessaoArea = null; }
     salvar(); desenharDono();
     recado("Acesso de " + igreja.nome + " bloqueado.");
     return;

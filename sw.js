@@ -1,4 +1,4 @@
-const CACHE = "sinodo-v14-2026-12-29-teste-solicitacao-contato";
+const CACHE = "sinodo-v15-2026-12-29-pastor-devocional-ficha-pdf-senha";
 const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "config.js", "icon.svg", "manifest.webmanifest"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

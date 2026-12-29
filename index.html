@@ -53,9 +53,55 @@
       <label>Senha
         <input id="entrar-senha" type="password" required autocomplete="current-password" placeholder="Sua senha">
       </label>
+      <p class="nota">Pastor cadastrado na área <strong>Pastoral</strong> entra pelo
+        e-mail dele nos três níveis: Suporte, Pastoral e Membro, e troca de
+        área dentro do aplicativo sem sair.</p>
       <p id="entrar-erro" class="erro" role="alert" hidden></p>
       <button class="botao principal grande" type="submit">Entrar no SINODO</button>
+      <button class="botao claro grande" type="button" id="botao-esqueci-senha">Esqueci minha senha</button>
       <button class="botao claro grande" type="button" data-falar-desenvolvedor>Falar com o desenvolvedor</button>
+    </form>
+
+    <form id="form-esqueci-senha" class="aviso-desenvolvedor" hidden>
+      <h2>Esqueci minha senha</h2>
+      <p class="nota">Informe o e-mail do seu acesso. O pedido de redefinição
+        fica registrado para a área Pastoral da sua igreja, e o pastor pode
+        redefinir a sua senha. Se você é o pastor, o pedido aparece para
+        Desenvolvedor: Angel, K. redefinir a sua senha.</p>
+      <p class="nota">Neste teste, o envio real de e-mail ainda não está
+        ligado: nenhum e-mail é enviado agora. Na versão real, o link ou
+        código para criar a senha nova chega no seu e-mail.</p>
+      <label>E-mail do acesso
+        <input id="esqueci-email" type="email" required autocomplete="username" placeholder="voce@exemplo.com">
+      </label>
+      <p id="esqueci-erro" class="erro" role="alert" hidden></p>
+      <p id="esqueci-sucesso" class="nota" role="status" hidden></p>
+      <div class="acoes">
+        <button class="botao principal" type="submit">Solicitar redefinição de senha</button>
+        <button class="botao claro" type="button" id="botao-tenho-codigo">Tenho um código</button>
+        <button class="botao claro" type="button" id="voltar-esqueci-senha">Voltar</button>
+      </div>
+    </form>
+
+    <form id="form-codigo-senha" class="aviso-desenvolvedor" hidden>
+      <h2>Criar senha nova com código</h2>
+      <p class="nota">Use o código de redefinição recebido para criar a sua
+        senha nova. Nenhuma senha atual é mostrada.</p>
+      <label>E-mail do acesso
+        <input id="codigo-email" type="email" required autocomplete="username" placeholder="voce@exemplo.com">
+      </label>
+      <label>Código de redefinição
+        <input id="codigo-redefinicao" type="text" required inputmode="numeric" autocomplete="one-time-code" placeholder="Código recebido">
+      </label>
+      <label>Senha nova
+        <input id="codigo-nova-senha" type="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo de 6 caracteres">
+      </label>
+      <p id="codigo-erro" class="erro" role="alert" hidden></p>
+      <p id="codigo-sucesso" class="nota" role="status" hidden></p>
+      <div class="acoes">
+        <button class="botao principal" type="submit">Criar senha nova</button>
+        <button class="botao claro" type="button" id="voltar-codigo-senha">Voltar</button>
+      </div>
     </form>
 
     <div id="bloqueio-plano" class="aviso-desenvolvedor" role="alertdialog" aria-labelledby="bloqueio-plano-titulo" hidden>
@@ -234,6 +280,29 @@
       <ul id="lista-dono-contatos" class="lista"></ul>
     </section>
 
+    <section id="dono-senha-bloco" class="bloco">
+      <h3>Redefinir senha do pastor</h3>
+      <p class="nota">Pedidos de <strong>Esqueci minha senha</strong> aparecem aqui.
+        Desenvolvedor: Angel, K. redefine a senha do pastor cadastrado na
+        área Pastoral. Nenhuma senha atual é mostrada. Neste teste nenhum
+        e-mail é enviado; na versão real o link ou código chega no e-mail
+        da pessoa.</p>
+      <ul id="lista-dono-pedidos-senha" class="lista"></ul>
+      <p id="dono-pedidos-senha-vazio" class="nota">Nenhum pedido de redefinição ainda.</p>
+      <form id="form-dono-redefinir-senha">
+        <label>Pastor
+          <select id="dono-redefinir-pastor"></select>
+        </label>
+        <label>Senha nova do pastor
+          <input id="dono-redefinir-nova-senha" type="password" required minlength="6"
+            autocomplete="new-password" placeholder="Mínimo de 6 caracteres">
+        </label>
+        <p id="dono-redefinir-erro" class="erro" role="alert" hidden></p>
+        <p id="dono-redefinir-sucesso" class="nota" role="status" hidden></p>
+        <button class="botao principal" type="submit">Redefinir senha do pastor</button>
+      </form>
+    </section>
+
     <section id="dono-solicitacoes-bloco" class="bloco" hidden>
       <h3 id="dono-solicitacoes-titulo">Solicitações de 7 dias</h3>
       <p class="nota">Igrejas que fizeram o próprio cadastro e solicitaram
@@ -362,12 +431,20 @@
 
   <p id="faixa-teste" class="faixa-teste" hidden>Versão de teste — dados só neste aparelho, valores de exemplo são fictícios.</p>
 
+  <nav id="seletor-areas" class="seletor-areas" aria-label="Trocar de área" hidden>
+    <span>Área aberta:</span>
+    <button type="button" data-trocar-area="financeiro">💰 Suporte</button>
+    <button type="button" data-trocar-area="administrativo">🕊️ Pastoral</button>
+    <button type="button" data-trocar-area="membro">🙏 Membro</button>
+  </nav>
+
   <nav class="menu" aria-label="Áreas do SINODO">
     <button type="button" data-tela="painel" class="ativo" data-area="financeiro">Painel</button>
     <button type="button" data-tela="lancamentos" data-area="financeiro">Lançamentos</button>
     <button type="button" data-tela="relatorio" data-area="financeiro">Relatório</button>
     <button type="button" data-tela="acesso" id="menu-acesso" data-area="administrativo">Usuários e acessos</button>
     <button type="button" data-tela="documentos" id="menu-documentos" data-area="administrativo">📄 Documentos</button>
+    <button type="button" data-tela="membros" id="menu-membros" data-area="administrativo">👥 Membros</button>
     <button type="button" data-tela="inicio" data-area="membro administrativo">Início</button>
     <button type="button" data-tela="mural" data-area="membro administrativo">Mural</button>
     <button type="button" data-tela="avisos" data-area="membro administrativo">Avisos <span id="avisos-badge" class="badge" hidden></span></button>
@@ -455,7 +532,7 @@
     <!-- ACESSO -->
     <section id="tela-acesso-usuarios" class="tela" hidden>
       <h2>Usuários e acessos</h2>
-      <p class="nota">Três tipos de login, bem separados: <strong>Suporte</strong> vê e lança o caixa conforme o papel (ver, lançar ou editar); <strong>Pastoral</strong> gerencia a igreja, usuários e acessos, sem ver o caixa; <strong>Membro</strong> acessa só a área do membro.</p>
+      <p class="nota">Três níveis de acesso: <strong>Suporte</strong> vê e lança o caixa conforme o papel (ver, lançar ou editar); <strong>Pastoral</strong> gerencia a igreja, usuários e acessos; <strong>Membro</strong> acessa só a área do membro. O pastor cadastrado na Pastoral entra pelo e-mail dele nos três níveis e troca de área sem sair. Quem é só Suporte continua só no Suporte, e quem é só Membro continua só no Membro.</p>
       <div class="bloco" id="bloco-plano">
         <h3>Plano da igreja</h3>
         <p id="plano-status" class="nota"></p>
@@ -466,6 +543,30 @@
           bloqueia o acesso é Desenvolvedor: Angel, K..</p>
       </div>
       <ul id="lista-usuarios" class="lista"></ul>
+
+      <div class="bloco" id="bloco-pedidos-senha" hidden>
+        <h3>Pedidos de redefinição de senha</h3>
+        <p class="nota">Quem tocou em <strong>Esqueci minha senha</strong> na entrada
+          aparece aqui. A área Pastoral redefine a senha de todos da igreja.
+          Nenhuma senha atual é mostrada.</p>
+        <ul id="lista-pedidos-senha" class="lista"></ul>
+        <p id="pedidos-senha-vazio" class="nota">Nenhum pedido de redefinição ainda.</p>
+      </div>
+
+      <form id="form-redefinir-senha-pastoral" class="bloco" hidden>
+        <h3>Redefinir senha</h3>
+        <input type="hidden" id="redefinir-usuario-id">
+        <p class="nota" id="redefinir-quem"></p>
+        <label>Senha nova
+          <input id="redefinir-nova-senha" type="password" required minlength="6"
+            autocomplete="new-password" placeholder="Mínimo de 6 caracteres">
+        </label>
+        <p id="redefinir-erro" class="erro" role="alert" hidden></p>
+        <div class="acoes">
+          <button class="botao principal" type="submit">Redefinir senha</button>
+          <button class="botao claro" type="button" id="cancelar-redefinir-senha">Cancelar</button>
+        </div>
+      </form>
 
       <form id="form-usuario" class="bloco" hidden>
         <h3>Autorizar outra pessoa</h3>
@@ -507,9 +608,12 @@
         <label>Cultos semanais (um por linha: dia | hora | congregação | endereço)
           <textarea id="igreja-cultos" rows="4" placeholder="Domingo | 19:00 | Sede | Rua Exemplo, 100"></textarea></label>
         <h4>Devocional do dia</h4>
-        <label>Título <input id="igreja-devocional-titulo"></label>
-        <label>Versículo <input id="igreja-devocional-versiculo" placeholder="Ex.: Salmos 27:4"></label>
-        <label>Texto <textarea id="igreja-devocional-texto" rows="4"></textarea></label>
+        <p class="nota">A publicação do devocional fica na tela <strong>Devocional</strong>:
+          lá a área Pastoral escreve título, versículo, texto e data,
+          publica para os membros, edita e exclui.</p>
+        <div class="acoes">
+          <button type="button" class="botao claro" data-ir="devocional">📖 Abrir Devocional e publicar</button>
+        </div>
         <h4>Podcast da igreja</h4>
         <p class="nota">O envio do áudio do podcast fica na tela <strong>Podcast</strong>:
           lá a área Pastoral envia o arquivo do aparelho, ouve antes de publicar,
@@ -532,6 +636,7 @@
         <ul id="lista-membros" class="lista"></ul>
         <div class="acoes">
           <button type="button" class="botao claro" id="botao-exportar-fichas">Exportar fichas (CSV)</button>
+          <button type="button" class="botao principal" id="botao-exportar-fichas-pdf">Exportar fichas (PDF)</button>
         </div>
       </div>
 
@@ -791,11 +896,46 @@
     <section id="tela-devocional" class="tela" hidden>
       <h2>📖 Devocional diário</h2>
       <article class="bloco devocional">
+        <p class="nota">⭐ Devocional do dia</p>
         <p class="nota" id="devocional-data"></p>
         <h3 id="devocional-titulo"></h3>
         <p class="versiculo" id="devocional-versiculo"></p>
         <p id="devocional-texto" style="white-space:pre-line"></p>
+        <p class="nota" id="devocional-autor"></p>
       </article>
+
+      <form id="form-devocional" class="bloco" hidden>
+        <h3 id="devocional-form-titulo">Publicar devocional</h3>
+        <p class="nota">Área Pastoral: escreva o devocional e publique para os
+          membros. O devocional da data de hoje fica em destaque para o membro.
+          Data futura fica agendada e o membro só vê no dia.</p>
+        <input type="hidden" id="devocional-editando-id">
+        <label>Título <input id="devocional-novo-titulo" required
+          placeholder="Ex.: Firmes na fé"></label>
+        <label>Versículo <input id="devocional-novo-versiculo"
+          placeholder="Ex.: Salmos 27:4"></label>
+        <label>Data <input id="devocional-nova-data" type="date" required></label>
+        <label>Texto <textarea id="devocional-novo-texto" rows="6" required
+          placeholder="Escreva o devocional para a igreja"></textarea></label>
+        <p id="devocional-erro" class="erro" role="alert" hidden></p>
+        <div class="acoes">
+          <button class="botao principal grande" type="submit" id="botao-publicar-devocional">Publicar para os membros</button>
+          <button class="botao claro" type="button" id="botao-cancelar-devocional" hidden>Cancelar edição</button>
+        </div>
+      </form>
+
+      <div class="bloco" id="bloco-devocionais-pastoral" hidden>
+        <h3>Devocionais publicados</h3>
+        <p class="nota">Edite ou exclua um devocional. Excluir pede confirmação.</p>
+        <ul id="lista-devocionais-pastoral" class="lista"></ul>
+        <p id="devocionais-pastoral-vazio" class="nota">Nenhum devocional publicado ainda.</p>
+      </div>
+
+      <div class="bloco">
+        <h3>Devocionais anteriores</h3>
+        <ul id="lista-devocionais-anteriores" class="lista"></ul>
+        <p id="devocionais-anteriores-vazio" class="nota">Nenhum devocional anterior ainda.</p>
+      </div>
     </section>
 
     <section id="tela-podcast" class="tela" hidden>

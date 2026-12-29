@@ -22,6 +22,15 @@
    vencimentos e bloqueio/liberação no banco (ver migracao-sinodo.sql).
    Vazio = neste teste Desenvolvedor: Angel, K. pede a senha de teste
    (não aparece na tela) e os dados ficam só neste aparelho; a
-   ligação real entre aparelhos e a cobrança entram depois. */
+   ligação real entre aparelhos e a cobrança entram depois.
+   redefinicaoSenhaEmail: porta real do Esqueci minha senha.
+   Vazio = neste teste local nenhum e-mail é enviado e nada finge
+   que enviou; o pedido fica registrado neste aparelho, a Pastoral
+   redefine a senha de todos da igreja dela e Desenvolvedor: Angel,
+   K. redefine a senha do pastor. Na versão real, preencher com o
+   serviço de envio: o link ou código para criar a senha nova chega
+   no e-mail da pessoa, com validade curta, sem mostrar a senha
+   atual de ninguém. Ver sinodo_pedidos_senha na migração. */
 window.SINODO_CONFIG = { supabaseUrl: "", supabaseAnonKey: "",
-  contatoDesenvolvedor: "", podcastArmazenamentoNuvem: "", areaDono: "" };
+  contatoDesenvolvedor: "", podcastArmazenamentoNuvem: "", areaDono: "",
+  redefinicaoSenhaEmail: "" };
