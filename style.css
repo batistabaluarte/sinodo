@@ -167,7 +167,7 @@ a.botao{display:inline-block}
 .lista audio{width:100%;margin-top:.45rem}
 .lista .info{flex:1}
 
-/* Área do dono */
+/* Desenvolvedor: Angel, K. */
 .area-dono-entrada{border-top:1px solid var(--borda);margin-top:1.1rem;padding-top:.9rem}
 .dono-conteudo{max-width:980px;margin:0 auto;padding:1rem}
 .dono-resumo{grid-template-columns:repeat(3,1fr)}

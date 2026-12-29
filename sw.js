@@ -1,4 +1,4 @@
-const CACHE = "sinodo-v5-2026-12-29-dono";
+const CACHE = "sinodo-v6-2026-12-29-desenvolvedor-angel-k";
 const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "config.js", "icon.svg", "manifest.webmanifest"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

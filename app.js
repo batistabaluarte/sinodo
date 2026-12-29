@@ -19,7 +19,7 @@ function pode(papel, acao) {
 /* Três logins separados + plano da igreja (Junio, 29/12/2026):
    o pagamento é o plano da igreja, mensal ou anual, não por pessoa.
    Suporte, Pastoral e Membro só entram com o pagamento em dia;
-   igreja vencida ou bloqueada pelo dono não entra em nenhuma área,
+   igreja vencida ou bloqueada por Desenvolvedor: Angel, K. não entra em nenhuma área,
    sem afetar as outras igrejas. */
 const TELAS_COMUNIDADE = ["inicio", "mural", "avisos", "eventos", "oracao",
   "devocional", "podcast", "dizimo", "ficha"];
@@ -105,7 +105,7 @@ function diasEntreISO(deISO, ateISO) {
   return Math.round((Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1)) / 86400000);
 }
 /* Situação do plano da igreja: em dia, vencendo (até 7 dias),
-   atrasado (sem plano ou vencido) ou bloqueado pelo dono. */
+   atrasado (sem plano ou vencido) ou bloqueado por Desenvolvedor: Angel, K.. */
 function situacaoPlano(igreja, hoje) {
   if (!igreja) return "atrasado";
   if (igreja.planoBloqueado) return "bloqueado";
@@ -132,7 +132,7 @@ function vencimentoDoPlano(plano, pagamentoISO) {
   return anoAlvo + "-" + String(mesAlvo).padStart(2, "0") + "-"
     + String(Math.min(dia, ultimoDia)).padStart(2, "0");
 }
-/* Dono informa que a igreja pagou: registra plano, valor, pagamento e
+/* Desenvolvedor: Angel, K. informa que a igreja pagou: registra plano, valor, pagamento e
    vencimento, e libera o acesso (tira o bloqueio manual). */
 function marcarPago(igreja, dados, hoje) {
   igreja.plano = dados.plano;
@@ -419,9 +419,9 @@ function conteudoExemplo(estado) {
       texto: "Peço oração pela saúde da minha mãe. (EXEMPLO)", data: iso(hoje),
       visibilidade: "publica", orando: ["u-membro"], exemplo: true }
   ];
-  /* Segunda igreja de exemplo, para o dono testar bloquear/liberar
+  /* Segunda igreja de exemplo, para Desenvolvedor: Angel, K. testar bloquear/liberar
      uma igreja sem afetar a outra. Só entra se ainda não existir;
-     plano e bloqueio que o dono mudar nunca são desfeitos aqui. */
+     plano e bloqueio que Desenvolvedor: Angel, K. mudar nunca são desfeitos aqui. */
   if (!estado.igrejas.some(i => i.id === "igreja-exemplo-dois")) {
     estado.igrejas.push(padroesIgreja({ id: "igreja-exemplo-dois",
       nome: "Igreja Exemplo Dois (EXEMPLO)", unidades: ["Sede"], exemplo: true,
@@ -580,7 +580,7 @@ $("form-criar").addEventListener("submit", ev => {
   const usuario = { id: uid(), igrejaId: igreja.id, nome: $("criar-nome").value.trim(),
     email, senha: $("criar-senha").value, tipo: "administrativo", papel: null, ficha: {} };
   estado.igrejas.push(igreja); estado.usuarios.push(usuario); salvar();
-  tentarEntrar(usuario); // sem plano em dia, aguarda a liberação do dono
+  tentarEntrar(usuario); // sem plano em dia, aguarda a liberação de Desenvolvedor: Angel, K.
 });
 /* Igreja de teste: cada botão lá embaixo pede a senha da sua área.
    As senhas de teste não aparecem na tela (Junio, 29/12/2026). */
@@ -1788,14 +1788,14 @@ $("botao-remover-exemplos").addEventListener("click", () => {
   salvar(); atualizarTudo(); recado("Exemplos removidos.");
 });
 
-/* ---------- área do dono (só Junio; separada das áreas da igreja) ----------
+/* ---------- Desenvolvedor: Angel, K. (separada das áreas da igreja) ----------
    Junio informa que determinada igreja pagou o plano e pode bloquear ou
    liberar o acesso dos usuários daquela igreja (29/12/2026). Neste teste
-   a entrada pede a senha de teste do dono, que não aparece na tela, e os
+   a entrada pede a senha de teste de Desenvolvedor: Angel, K., que não aparece na tela, e os
    dados ficam só neste aparelho: a ligação real entre aparelhos e a
    cobrança entram depois (porta em areaDono no config.js). Nenhum
    pagamento real é cobrado aqui. */
-const SENHA_DONO_TESTE = "dono123";
+const SENHA_DONO_TESTE = "epistolas53";
 let donoAutenticado = false;
 let donoMarcandoPagoId = null;
 
@@ -1807,7 +1807,7 @@ $("botao-area-dono").addEventListener("click", () => {
 $("form-dono-senha").addEventListener("submit", ev => {
   ev.preventDefault();
   if ($("dono-senha").value !== SENHA_DONO_TESTE) {
-    $("dono-senha-erro").textContent = "Senha do dono inválida. Tente novamente.";
+    $("dono-senha-erro").textContent = "Senha de Desenvolvedor: Angel, K. inválida. Tente novamente.";
     $("dono-senha-erro").hidden = false;
     return;
   }
