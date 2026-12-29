@@ -22,7 +22,22 @@
     <p class="subtitulo">A vida da igreja simplificada, unindo no digital a comunhão real.</p>
     <p class="explicacao">Gestão eclesiástica em um só lugar: comunidade, avisos, eventos, devocional e o cuidado com cada membro, com acesso restrito para quem a igreja autorizar.</p>
     <p class="nota"><strong>Acesso com o plano da igreja em dia.</strong> O plano é da igreja,
-      mensal ou anual, e libera Suporte, Pastoral e Membro.</p>
+      mensal ou anual, não por pessoa. Gestão eclesiástica para a vida da igreja
+      em um só lugar.</p>
+    <div class="planos" aria-label="Planos do SINODO">
+      <article class="plano-cartao">
+        <h2>Plano simples</h2>
+        <p><strong>Suporte</strong></p>
+        <p class="plano-valor">R$ 29,90 <span>mensal</span></p>
+        <p class="plano-valor">R$ 345,00 <span>anual</span></p>
+      </article>
+      <article class="plano-cartao destaque">
+        <h2>Plano completo</h2>
+        <p><strong>Suporte, Pastoral e Membro</strong></p>
+        <p class="plano-valor">R$ 65,00 <span>mensal</span></p>
+        <p class="plano-valor">R$ 700 <span>anual</span></p>
+      </article>
+    </div>
 
     <div class="abas-acesso" role="tablist">
       <button id="aba-entrar" class="aba ativa" type="button">Entrar</button>
@@ -84,9 +99,11 @@
       </label>
       <p id="criar-erro" class="erro" hidden></p>
       <button class="botao principal grande" type="submit">Criar o espaço da igreja</button>
-      <p class="nota">Você cria o espaço com login <strong>Pastoral</strong>. O acesso de Suporte,
-        Pastoral e Membro é liberado por Desenvolvedor: Angel, K. depois que o pagamento do plano
-        da igreja estiver em dia. Com o plano em dia, a Pastoral autoriza as pessoas:
+      <p class="nota">Você cria o espaço com login <strong>Pastoral</strong>. O acesso é liberado
+        por Desenvolvedor: Angel, K. depois que o pagamento do plano da igreja estiver em dia:
+        no <strong>Plano simples</strong> (R$ 29,90 mensal ou R$ 345,00 anual) entra só o Suporte;
+        no <strong>Plano completo</strong> (R$ 65,00 mensal ou R$ 700 anual) entram Suporte,
+        Pastoral e Membro. Com o Plano completo em dia, a Pastoral autoriza as pessoas:
         Suporte para o caixa (ver, lançar ou editar), Pastoral para gerenciar e Membro
         para a área do membro.</p>
     </form>
@@ -145,8 +162,24 @@
   <main class="dono-conteudo">
     <h2>Igrejas e planos</h2>
     <p class="nota">O pagamento é o <strong>plano da igreja</strong>, não por pessoa.
-      Igreja com o plano em dia: Suporte, Pastoral e Membro entram.
+      <strong>Plano simples</strong> em dia: só o Suporte entra.
+      <strong>Plano completo</strong> em dia: Suporte, Pastoral e Membro entram.
       Igreja vencida ou bloqueada: ninguém daquela igreja entra, sem afetar as outras.</p>
+    <div class="planos" aria-label="Planos do SINODO">
+      <article class="plano-cartao">
+        <h2>Plano simples</h2>
+        <p><strong>Suporte</strong></p>
+        <p class="plano-valor">R$ 29,90 <span>mensal</span></p>
+        <p class="plano-valor">R$ 345,00 <span>anual</span></p>
+      </article>
+      <article class="plano-cartao destaque">
+        <h2>Plano completo</h2>
+        <p><strong>Suporte, Pastoral e Membro</strong></p>
+        <p class="plano-valor">R$ 65,00 <span>mensal</span></p>
+        <p class="plano-valor">R$ 700 <span>anual</span></p>
+      </article>
+    </div>
+
     <div class="cartoes dono-resumo">
       <article class="cartao"><span>Igrejas</span><strong id="dono-total-igrejas">0</strong></article>
       <article class="cartao entrada"><span>Em dia / vencendo</span><strong id="dono-total-em-dia">0</strong></article>
@@ -161,16 +194,25 @@
       </label>
       <div class="dois">
         <label>Plano da igreja
-          <select id="dono-igreja-plano">
+          <select id="dono-igreja-plano-tipo">
+            <option value="simples">Plano simples — só Suporte</option>
+            <option value="completo" selected>Plano completo — Suporte, Pastoral e Membro</option>
             <option value="">Sem plano (acesso bloqueado)</option>
-            <option value="mensal">Mensal</option>
+          </select>
+        </label>
+        <label>Período
+          <select id="dono-igreja-plano">
+            <option value="mensal" selected>Mensal</option>
             <option value="anual">Anual</option>
           </select>
         </label>
-        <label>Valor do plano (R$)
-          <input id="dono-igreja-valor" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00">
-        </label>
       </div>
+      <label>Valor do plano (R$)
+        <input id="dono-igreja-valor" type="number" min="0" step="0.01" inputmode="decimal" value="65" placeholder="0,00">
+      </label>
+      <p class="nota">Tabela: Plano simples R$ 29,90 mensal ou R$ 345,00 anual;
+        Plano completo R$ 65,00 mensal ou R$ 700 anual. O valor já vem preenchido
+        conforme o plano e o período escolhidos, e pode ser ajustado antes de salvar.</p>
       <div class="dois">
         <label>Data do pagamento
           <input id="dono-igreja-pagamento" type="date">
@@ -179,7 +221,7 @@
           <input id="dono-igreja-vencimento" type="date">
         </label>
       </div>
-      <p class="nota">Ao escolher o plano e a data do pagamento, o vencimento é calculado
+      <p class="nota">Ao escolher o período e a data do pagamento, o vencimento é calculado
         (mensal: 1 mês; anual: 1 ano) e pode ser ajustado antes de salvar.</p>
       <div id="dono-responsavel-bloco">
         <h4>Primeiro acesso da igreja (opcional)</h4>
@@ -337,9 +379,11 @@
       <div class="bloco" id="bloco-plano">
         <h3>Plano da igreja</h3>
         <p id="plano-status" class="nota"></p>
-        <p class="nota">O plano é da igreja, mensal ou anual, e libera Suporte, Pastoral
-          e Membro. Quem registra o pagamento e libera ou bloqueia o acesso é
-          Desenvolvedor: Angel, K..</p>
+        <p class="nota">O plano é da igreja, mensal ou anual, não por pessoa.
+          <strong>Plano simples</strong> (R$ 29,90 mensal ou R$ 345,00 anual): só o Suporte.
+          <strong>Plano completo</strong> (R$ 65,00 mensal ou R$ 700 anual):
+          Suporte, Pastoral e Membro. Quem registra o pagamento e libera ou
+          bloqueia o acesso é Desenvolvedor: Angel, K..</p>
       </div>
       <ul id="lista-usuarios" class="lista"></ul>
 

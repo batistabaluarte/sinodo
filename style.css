@@ -180,3 +180,13 @@ a.botao{display:inline-block}
 #lista-dono-igrejas li{flex-direction:column;align-items:stretch}
 #lista-dono-igrejas .item-acoes{justify-content:flex-start}
 #lista-dono-igrejas .etiqueta{white-space:nowrap}
+
+/* Planos do SINODO (Junio, 29/12/2026) */
+.planos{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;margin:.9rem 0;text-align:left}
+.plano-cartao{background:#fbf9f3;border:1px solid var(--borda);border-radius:14px;padding:.85rem .95rem}
+.plano-cartao.destaque{border:2px solid var(--dourado);background:#fffaf0}
+.plano-cartao h2{font-size:1rem;margin:.1rem 0 .35rem}
+.plano-cartao p{margin:.25rem 0;color:var(--suave);font-size:.9rem}
+.plano-cartao .plano-valor{color:var(--azul);font-weight:900;font-size:1.12rem}
+.plano-cartao .plano-valor span{color:var(--suave);font-weight:600;font-size:.85rem}
+@media (max-width:480px){.planos{grid-template-columns:1fr}}
