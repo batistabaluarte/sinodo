@@ -1033,6 +1033,9 @@ function recado(texto) {
 
 /* ---------- acesso ---------- */
 function mostrarAcesso() {
+  /* Recado da área do desenvolvedor nunca atravessa para a entrada:
+     a tela de Suporte, Pastoral e Membro fica discreta. */
+  $("recado").hidden = true;
   $("app").hidden = true; $("tela-dono").hidden = true; $("tela-acesso").hidden = false;
   $("aba-entrar").classList.add("ativa"); $("aba-criar").classList.remove("ativa");
   $("form-entrar").hidden = false; $("form-criar").hidden = true;
@@ -1048,10 +1051,13 @@ function entrarComo(usuario) {
   trocarTela(areaDoTipo(usuario.tipo)[0] || "painel"); atualizarTudo();
   recado("Graça e Paz, " + usuario.nome.split(" ")[0] + "!");
 }
-/* Igreja vencida ou bloqueada: ninguém daquela igreja entra. Igreja no
-   Plano simples em dia: só o Suporte entra; Pastoral e Membro veem a
-   mensagem do Plano completo. Nos dois casos, falar com o desenvolvedor,
-   com o aviso prévio já aprovado logo abaixo, sem senha visível. */
+/* Igreja vencida ou bloqueada: ninguém daquela igreja entra, mas a tela
+   de entrada é discreta (Junio, 29/12/2026): sem falar em pagamento,
+   bloqueio, inadimplência nem plano vencido para Suporte, Pastoral ou
+   Membro, para não expor o pastor. A situação real fica só em
+   Desenvolvedor: Angel, K.. Igreja no Plano simples em dia: só o Suporte
+   entra; Pastoral e Membro veem a mensagem do Plano completo. O aviso
+   prévio discreto aparece ao tocar em Falar com o desenvolvedor. */
 function mostrarBloqueioPlano(usuario) {
   const igreja = estado.igrejas.find(i => i.id === usuario.igrejaId);
   const motivo = motivoBloqueio(usuario, igreja, hojeISO());
@@ -1064,17 +1070,11 @@ function mostrarBloqueioPlano(usuario) {
       + "Plano completo (Suporte, Pastoral e Membro). "
       + "Entre em contato com o desenvolvedor para mudar a sua igreja para o Plano completo.";
   } else {
-    $("bloqueio-plano-titulo").textContent = motivo === "bloqueado"
-      ? "Acesso bloqueado" : "Plano da igreja não está em dia";
-    $("bloqueio-plano-texto").textContent = (motivo === "bloqueado"
-      ? "O acesso da sua igreja está bloqueado. "
-      : "O plano da sua igreja não está em dia"
-        + (igreja && igreja.planoAte ? " (vencimento em " + dataBR(igreja.planoAte) + ")" : "")
-        + ". ")
-      + "Suporte, Pastoral e Membro só entram com o pagamento do plano da igreja em dia.";
+    $("bloqueio-plano-titulo").textContent = "Acesso temporariamente indisponível";
+    $("bloqueio-plano-texto").textContent = "Fale com a liderança da sua igreja.";
   }
   $("bloqueio-plano").hidden = false;
-  $("aviso-desenvolvedor").hidden = false;
+  $("aviso-desenvolvedor").hidden = true;
   $("bloqueio-plano").scrollIntoView({ behavior: "smooth", block: "center" });
 }
 $("fechar-bloqueio-plano").addEventListener("click", () => {
@@ -1127,7 +1127,7 @@ $("form-criar").addEventListener("submit", ev => {
   const usuario = { id: uid(), igrejaId: igreja.id, nome: $("criar-nome").value.trim(),
     email, senha: $("criar-senha").value, tipo: "administrativo", papel: null, ficha: {} };
   estado.igrejas.push(igreja); estado.usuarios.push(usuario); salvar();
-  tentarEntrar(usuario); // sem plano em dia, aguarda a liberação de Desenvolvedor: Angel, K.
+  tentarEntrar(usuario); // aguarda a liberação de Desenvolvedor: Angel, K.
 });
 /* Igreja de teste: cada botão lá embaixo pede a senha da sua área.
    As senhas de teste não aparecem na tela (Junio, 29/12/2026). */
@@ -1158,8 +1158,8 @@ $("form-demo-senha").addEventListener("submit", ev => {
   if (usuario) tentarEntrar(usuario);
 });
 /* Falar com o desenvolvedor (Junio, 29/12/2026): antes do contato,
-   a pessoa lê o aviso de plano bloqueado ou instabilidade e confirma.
-   Sem contato informado na configuração, nada finge envio. */
+   a pessoa lê o aviso prévio discreto, sem acusação sobre pagamento,
+   e confirma. Sem contato informado na configuração, nada finge envio. */
 document.querySelectorAll("[data-falar-desenvolvedor]").forEach(botao =>
   botao.addEventListener("click", () => {
     $("contato-desenvolvedor-nota").hidden = true;
@@ -1439,7 +1439,7 @@ function desenharAcesso() {
       : "Sem plano cadastrado")
     + " — situação: " + situacao + ". "
     + (!planoAtivo(igreja, hojeISO())
-      ? "Suporte, Pastoral e Membro bloqueados até o plano ficar em dia."
+      ? "Acesso temporariamente indisponível. Fale com a liderança da sua igreja."
       : tipoPlano(igreja) === "simples"
         ? "Plano simples: só o Suporte está liberado. Pastoral e Membro fazem parte do Plano completo."
         : "Suporte, Pastoral e Membro liberados.");
