@@ -282,10 +282,13 @@
         <label>Título <input id="igreja-devocional-titulo"></label>
         <label>Versículo <input id="igreja-devocional-versiculo" placeholder="Ex.: Salmos 27:4"></label>
         <label>Texto <textarea id="igreja-devocional-texto" rows="4"></textarea></label>
-        <h4>Podcast da igreja (episódio da semana)</h4>
-        <label>Título do episódio <input id="igreja-podcast-titulo"></label>
-        <label>Descrição <textarea id="igreja-podcast-descricao" rows="2"></textarea></label>
-        <label>Link do áudio (MP3) <input id="igreja-podcast-audio" type="url" placeholder="https://.../episodio.mp3"></label>
+        <h4>Podcast da igreja</h4>
+        <p class="nota">O envio do áudio do podcast fica na tela <strong>Podcast</strong>:
+          lá a área Pastoral envia o arquivo do aparelho, ouve antes de publicar,
+          troca o episódio da semana e apaga episódios.</p>
+        <div class="acoes">
+          <button type="button" class="botao claro" data-ir="podcast">🎙️ Abrir Podcast e enviar áudio</button>
+        </div>
         <h4>Dízimo e oferta (Pix da igreja)</h4>
         <label>Chave Pix <input id="igreja-pix-chave"></label>
         <div class="dois">
@@ -436,13 +439,59 @@
 
     <section id="tela-podcast" class="tela" hidden>
       <h2>🎙️ Podcast da igreja</h2>
+
+      <form id="form-podcast" class="bloco" hidden>
+        <h3>Enviar áudio do podcast</h3>
+        <p class="nota">Área Pastoral: escolha o áudio do aparelho, ouça antes de publicar
+          e publique para os membros. Neste teste, o áudio enviado fica guardado
+          <strong>só neste aparelho</strong>: ele ainda não sobe para os celulares dos
+          membros. A porta para o armazenamento na nuvem já está preparada para a
+          versão real, sem fingir que já está ligada.</p>
+        <label>Título do episódio <input id="podcast-novo-titulo" required
+          placeholder="Ex.: Você está virando o ano do jeito errado?"></label>
+        <label>Descrição curta <textarea id="podcast-novo-descricao" rows="2"
+          placeholder="Uma ou duas frases sobre o episódio"></textarea></label>
+        <label>Data do episódio <input id="podcast-novo-data" type="date" required></label>
+        <label>Áudio do episódio (do aparelho)
+          <input id="podcast-novo-audio" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg"></label>
+        <label>Ou link do áudio (MP3), se já estiver na internet
+          <input id="podcast-novo-link" type="url" placeholder="https://.../episodio.mp3"></label>
+        <label>Capa do episódio (opcional)
+          <input id="podcast-novo-capa" type="file" accept="image/*"></label>
+        <img id="podcast-capa-previa" class="capa-podcast-previa" alt="Prévia da capa do episódio" hidden>
+        <div id="podcast-previa-bloco" hidden>
+          <p class="nota"><strong>Ouça antes de publicar:</strong>
+            <span id="podcast-previa-nome"></span></p>
+          <audio id="podcast-previa-audio" controls preload="metadata" style="width:100%"></audio>
+        </div>
+        <label class="linha-check"><input type="checkbox" id="podcast-novo-semana" checked>
+          Publicar como episódio da semana (em destaque para os membros)</label>
+        <p id="podcast-erro" class="erro" role="alert" hidden></p>
+        <button class="botao principal grande" type="submit" id="botao-publicar-podcast">Publicar para os membros</button>
+      </form>
+
       <article class="bloco">
-        <p class="nota">Episódio da semana</p>
+        <p class="nota">⭐ Episódio da semana</p>
+        <img id="podcast-capa" class="capa-podcast" alt="Capa do episódio da semana" hidden>
         <h3 id="podcast-titulo"></h3>
+        <p class="nota" id="podcast-data"></p>
         <p id="podcast-descricao"></p>
         <audio id="podcast-audio" controls preload="metadata" style="width:100%"></audio>
-        <p class="nota" id="podcast-sem-audio" hidden>O áudio deste episódio ainda não foi colocado pela área Pastoral.</p>
+        <p class="nota" id="podcast-sem-audio" data-sem-audio hidden>O áudio deste episódio ainda não foi colocado pela área Pastoral.</p>
       </article>
+
+      <div class="bloco">
+        <h3>Episódios anteriores</h3>
+        <ul id="lista-podcast-anteriores" class="lista"></ul>
+        <p id="podcast-anteriores-vazio" class="nota">Nenhum episódio anterior ainda.</p>
+      </div>
+
+      <div class="bloco" id="bloco-podcast-pastoral" hidden>
+        <h3>Episódios enviados</h3>
+        <p class="nota">Troque o episódio da semana ou apague um episódio. Apagar pede confirmação.</p>
+        <ul id="lista-podcast-pastoral" class="lista"></ul>
+        <p id="podcast-pastoral-vazio" class="nota">Nenhum episódio enviado ainda.</p>
+      </div>
     </section>
 
     <section id="tela-dizimo" class="tela" hidden>

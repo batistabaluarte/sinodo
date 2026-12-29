@@ -160,10 +160,32 @@ function gerarCSV(lancamentos, mes) {
   });
   return "\ufeff" + linhas.map(l => l.map(escaparCSV).join(";")).join("\r\n");
 }
+/* Podcast: episódios publicados, um em destaque como episódio da semana. */
+function ordenarEpisodios(episodios) {
+  return (episodios || []).slice().sort((a, b) =>
+    String(b.data || "").localeCompare(String(a.data || ""))
+    || String(b.criadoEm || "").localeCompare(String(a.criadoEm || "")));
+}
+function episodiosPublicados(igreja) {
+  return ordenarEpisodios((igreja && igreja.podcasts || []).filter(e => e.publicado !== false));
+}
+function episodioDaSemana(igreja) {
+  const publicados = episodiosPublicados(igreja);
+  return publicados.find(e => e.semana) || publicados[0] || null;
+}
+function episodiosAnteriores(igreja) {
+  const semana = episodioDaSemana(igreja);
+  return episodiosPublicados(igreja).filter(e => !semana || e.id !== semana.id);
+}
+function marcarEpisodioDaSemana(igreja, episodioId) {
+  (igreja.podcasts || []).forEach(e => { e.semana = e.id === episodioId; });
+  return episodioDaSemana(igreja);
+}
 if (typeof module !== "undefined" && module.exports) {
   module.exports = { pode, areaDoTipo, planoAtivo, acessoLiberado, mesDe, doMes, somar, resumoMes, porCategoria, porUnidade,
     ultimosMeses, fmt, escaparCSV, gerarCSV, CATEGORIAS_ENTRADA, CATEGORIAS_SAIDA,
-    fazAniversario, aniversariantesDoDia, aniversariantesDoMes, proximoEncontro, semAcento, buscar };
+    fazAniversario, aniversariantesDoDia, aniversariantesDoMes, proximoEncontro, semAcento, buscar,
+    ordenarEpisodios, episodiosPublicados, episodioDaSemana, episodiosAnteriores, marcarEpisodioDaSemana };
 }
 
 /* ---------- aplicativo no navegador ---------- */
@@ -231,7 +253,25 @@ function padroesIgreja(igreja) {
   igreja.pix = igreja.pix || { chave: "", nome: "", banco: "" };
   igreja.devocional = igreja.devocional || { data: "", titulo: "", versiculo: "", texto: "" };
   igreja.podcast = igreja.podcast || { titulo: "", descricao: "", audioUrl: "", data: "" };
+  igreja.podcasts = Array.isArray(igreja.podcasts) ? igreja.podcasts : [];
+  /* Versões anteriores guardavam um episódio só em igreja.podcast:
+     ele vira o episódio da semana da lista, sem perder nada. */
+  if (!igreja.podcasts.length && igreja.podcast.titulo) {
+    igreja.podcasts = [{ id: "podcast-legado-" + igreja.id, titulo: igreja.podcast.titulo,
+      descricao: igreja.podcast.descricao || "", data: igreja.podcast.data || "",
+      audioUrl: igreja.podcast.audioUrl || "", audioId: "", arquivoNome: "", capa: "",
+      publicado: true, semana: true, criadoEm: igreja.podcast.data || "" }];
+  }
+  sincronizarPodcastLegado(igreja);
   return igreja;
+}
+function sincronizarPodcastLegado(igreja) {
+  const semana = episodioDaSemana(igreja);
+  igreja.podcast = semana
+    ? { titulo: semana.titulo || "", descricao: semana.descricao || "",
+        audioUrl: semana.audioUrl || "", data: semana.data || "" }
+    : { titulo: "", descricao: "", audioUrl: "", data: "" };
+  return igreja.podcast;
 }
 function conteudoExemplo(estado) {
   const hoje = new Date();
@@ -260,8 +300,19 @@ function conteudoExemplo(estado) {
         + "Comece o dia buscando a presença de Deus antes de qualquer outra coisa. FIQUE NA FÉ (EXEMPLO)" };
     if (!igreja.podcast.titulo) igreja.podcast = { data: iso(hoje),
       titulo: "Episódio da semana (EXEMPLO)",
-      descricao: "Uma palavra para fortalecer a sua fé durante a semana. A área Pastoral coloca o áudio do episódio aqui. (EXEMPLO)",
+      descricao: "Uma palavra para fortalecer a sua fé durante a semana. A área Pastoral envia o áudio do episódio na tela Podcast. (EXEMPLO)",
       audioUrl: "" };
+    padroesIgreja(igreja);
+    if (!igreja.podcastExemplosSemeados) {
+      igreja.podcastExemplosSemeados = true;
+      if (!igreja.podcasts.some(e => e.id === "podcast-exemplo-anterior")) {
+        igreja.podcasts.push({ id: "podcast-exemplo-anterior",
+          titulo: "Episódio anterior (EXEMPLO)",
+          descricao: "Episódio da semana passada, para conhecer a lista de anteriores. (EXEMPLO)",
+          data: emDias(-7), audioUrl: "", audioId: "", arquivoNome: "", capa: "",
+          publicado: true, semana: false, criadoEm: emDias(-7), exemplo: true });
+      }
+    }
   }
   const maria = estado.usuarios.find(u => u.id === "u-membro");
   if (maria && !maria.ficha) maria.ficha = {
@@ -358,7 +409,10 @@ function carregar() {
   } catch (_) { /* começa de novo */ }
   return conteudoExemplo(estadoInicial());
 }
-function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (_) { recado("Não consegui guardar neste aparelho. Comprovante muito grande?"); } }
+function salvar() {
+  try { localStorage.setItem(CHAVE, JSON.stringify(estado)); return true; }
+  catch (_) { recado("Não consegui guardar neste aparelho. Arquivo muito grande?"); return false; }
+}
 const usuarioAtual = () => estado.usuarios.find(u => u.id === estado.sessaoUsuarioId) || null;
 const igrejaAtual = () => { const u = usuarioAtual(); return u ? estado.igrejas.find(i => i.id === u.igrejaId) : null; };
 const lancamentosDaIgreja = () => { const i = igrejaAtual();
@@ -748,9 +802,6 @@ function desenharAcesso() {
   $("igreja-devocional-titulo").value = igreja.devocional.titulo || "";
   $("igreja-devocional-versiculo").value = igreja.devocional.versiculo || "";
   $("igreja-devocional-texto").value = igreja.devocional.texto || "";
-  $("igreja-podcast-titulo").value = igreja.podcast.titulo || "";
-  $("igreja-podcast-descricao").value = igreja.podcast.descricao || "";
-  $("igreja-podcast-audio").value = igreja.podcast.audioUrl || "";
   $("igreja-pix-chave").value = igreja.pix.chave || "";
   $("igreja-pix-nome").value = igreja.pix.nome || "";
   $("igreja-pix-banco").value = igreja.pix.banco || "";
@@ -1166,15 +1217,7 @@ function desenharDevocionalPodcastPix() {
   $("devocional-versiculo").textContent = igreja.devocional.versiculo || "";
   $("devocional-texto").textContent = igreja.devocional.texto
     || "A área Pastoral ainda não colocou o devocional de hoje.";
-  $("podcast-titulo").textContent = igreja.podcast.titulo || "Episódio da semana";
-  $("podcast-descricao").textContent = igreja.podcast.descricao || "";
-  const audio = $("podcast-audio");
-  if (igreja.podcast.audioUrl) {
-    if (audio.getAttribute("src") !== igreja.podcast.audioUrl) audio.src = igreja.podcast.audioUrl;
-    audio.hidden = false; $("podcast-sem-audio").hidden = true;
-  } else {
-    audio.removeAttribute("src"); audio.hidden = true; $("podcast-sem-audio").hidden = false;
-  }
+  desenharPodcast();
   $("pix-chave").textContent = igreja.pix.chave || "—";
   $("pix-nome").textContent = igreja.pix.nome || "";
   $("pix-banco").textContent = igreja.pix.banco || "";
@@ -1185,6 +1228,284 @@ $("botao-copiar-pix").addEventListener("click", async () => {
   const chave = igrejaAtual().pix.chave; if (!chave) return;
   try { await navigator.clipboard.writeText(chave); recado("Chave Pix copiada! Deus abençoe."); }
   catch (_) { recado("Copie a chave Pix: " + chave); }
+});
+
+/* podcast: Pastoral envia o áudio; membro ouve a semana e os anteriores.
+   Neste teste o arquivo fica guardado só neste aparelho (IndexedDB),
+   com aviso honesto na tela. Porta para a nuvem: config.js
+   podcastArmazenamentoNuvem + README; nada finge que já subiu. */
+const urlsAudioPodcast = new Map();
+let desenhoPodcastSeq = 0;
+function abrirBancoAudio() {
+  return new Promise((resolve, reject) => {
+    if (!("indexedDB" in window)) { reject(new Error("sem IndexedDB")); return; }
+    const pedido = indexedDB.open("sinodo-podcast-v1", 1);
+    pedido.onupgradeneeded = () => {
+      if (!pedido.result.objectStoreNames.contains("audios")) {
+        pedido.result.createObjectStore("audios");
+      }
+    };
+    pedido.onsuccess = () => resolve(pedido.result);
+    pedido.onerror = () => reject(pedido.error || new Error("banco de áudio"));
+  });
+}
+async function transacaoAudio(modo, acao) {
+  const banco = await abrirBancoAudio();
+  try {
+    return await new Promise((resolve, reject) => {
+      const transacao = banco.transaction("audios", modo);
+      const pedido = acao(transacao.objectStore("audios"));
+      pedido.onsuccess = () => resolve(pedido.result);
+      pedido.onerror = () => reject(pedido.error || new Error("áudio"));
+      transacao.onerror = () => reject(transacao.error || new Error("áudio"));
+    });
+  } finally { banco.close(); }
+}
+const guardarAudioPodcast = (id, arquivo) =>
+  transacaoAudio("readwrite", loja => loja.put(arquivo, id));
+const lerAudioPodcast = id =>
+  transacaoAudio("readonly", loja => loja.get(id));
+const apagarAudioPodcast = id =>
+  transacaoAudio("readwrite", loja => loja.delete(id)).catch(() => {});
+async function fonteAudioEpisodio(episodio) {
+  if (!episodio) return "";
+  if (episodio.audioUrl) return episodio.audioUrl;
+  if (!episodio.audioId) return "";
+  if (urlsAudioPodcast.has(episodio.audioId)) return urlsAudioPodcast.get(episodio.audioId);
+  const arquivo = await lerAudioPodcast(episodio.audioId).catch(() => null);
+  if (!arquivo) return "";
+  const url = URL.createObjectURL(arquivo);
+  urlsAudioPodcast.set(episodio.audioId, url);
+  return url;
+}
+async function ligarAudiosPodcast(seq) {
+  const elementos = document.querySelectorAll("audio[data-audio-episodio]");
+  for (const elemento of elementos) {
+    const igreja = igrejaAtual(); if (!igreja) return;
+    const episodio = (igreja.podcasts || [])
+      .find(e => e.id === elemento.dataset.audioEpisodio);
+    const fonte = await fonteAudioEpisodio(episodio);
+    if (seq !== desenhoPodcastSeq) return;
+    if (fonte) {
+      if (elemento.getAttribute("src") !== fonte) elemento.src = fonte;
+      elemento.hidden = false;
+      const aviso = elemento.parentElement
+        && elemento.parentElement.querySelector("[data-sem-audio]");
+      if (aviso) aviso.hidden = true;
+    }
+  }
+}
+function itemEpisodio(episodio, pastoral) {
+  const semana = episodioDaSemana(igrejaAtual());
+  const ehSemana = semana && semana.id === episodio.id;
+  return `<li>
+    ${episodio.capa ? `<img class="capa-miniatura" src="${esc(episodio.capa)}" alt="">` : ""}
+    <div class="info">
+      <div class="titulo">${esc(episodio.titulo)}
+        ${ehSemana ? '<span class="etiqueta">⭐ DA SEMANA</span>' : ""}
+        ${episodio.exemplo ? '<span class="etiqueta">EXEMPLO</span>' : ""}</div>
+      <div class="detalhe">${episodio.data ? dataBR(episodio.data) : ""}
+        ${episodio.descricao ? "<br>" + esc(episodio.descricao) : ""}
+        ${pastoral && episodio.arquivoNome ? "<br>Arquivo: " + esc(episodio.arquivoNome) : ""}</div>
+      <audio controls preload="metadata" data-audio-episodio="${episodio.id}" hidden></audio>
+      <p class="nota" data-sem-audio>O áudio deste episódio ainda não foi colocado pela área Pastoral.</p>
+    </div>
+    ${pastoral ? `<div class="item-acoes">
+      ${ehSemana ? "" : `<button type="button" data-podcast-semana="${episodio.id}">Tornar episódio da semana</button>`}
+      <button type="button" class="perigo" data-podcast-apagar="${episodio.id}">Apagar</button>
+    </div>` : ""}
+  </li>`;
+}
+function desenharPodcast() {
+  const igreja = igrejaAtual(); if (!igreja) return;
+  const seq = ++desenhoPodcastSeq;
+  const pastoral = ehPastoral();
+  $("form-podcast").hidden = !pastoral;
+  $("bloco-podcast-pastoral").hidden = !pastoral;
+  if (pastoral && !$("podcast-novo-data").value) $("podcast-novo-data").value = hojeISO();
+  const semana = episodioDaSemana(igreja);
+  $("podcast-titulo").textContent = semana ? semana.titulo : "Episódio da semana";
+  $("podcast-descricao").textContent = semana ? (semana.descricao || "") : "";
+  $("podcast-data").textContent = semana && semana.data ? dataBR(semana.data) : "";
+  const capa = $("podcast-capa");
+  capa.hidden = !(semana && semana.capa);
+  if (semana && semana.capa) capa.src = semana.capa; else capa.removeAttribute("src");
+  const audio = $("podcast-audio");
+  if (semana) {
+    audio.dataset.audioEpisodio = semana.id;
+    audio.hidden = true;
+    $("podcast-sem-audio").textContent =
+      "O áudio deste episódio ainda não foi colocado pela área Pastoral.";
+    $("podcast-sem-audio").hidden = false;
+  } else {
+    delete audio.dataset.audioEpisodio;
+    audio.removeAttribute("src"); audio.hidden = true;
+    $("podcast-sem-audio").hidden = false;
+    $("podcast-sem-audio").textContent =
+      "Nenhum episódio publicado ainda. A área Pastoral envia o áudio nesta tela.";
+  }
+  const anteriores = episodiosAnteriores(igreja);
+  $("lista-podcast-anteriores").innerHTML =
+    anteriores.map(e => itemEpisodio(e, false)).join("");
+  $("podcast-anteriores-vazio").hidden = anteriores.length > 0;
+  const enviados = ordenarEpisodios(igreja.podcasts || []);
+  $("lista-podcast-pastoral").innerHTML =
+    enviados.map(e => itemEpisodio(e, true)).join("");
+  $("podcast-pastoral-vazio").hidden = enviados.length > 0;
+  ligarAudiosPodcast(seq);
+}
+let previaAudioUrl = "", previaCapaUrl = "";
+function limparPreviaPodcast() {
+  if (previaAudioUrl) URL.revokeObjectURL(previaAudioUrl);
+  if (previaCapaUrl) URL.revokeObjectURL(previaCapaUrl);
+  previaAudioUrl = ""; previaCapaUrl = "";
+  $("podcast-previa-bloco").hidden = true;
+  $("podcast-previa-audio").removeAttribute("src");
+  $("podcast-capa-previa").hidden = true;
+  $("podcast-capa-previa").removeAttribute("src");
+}
+$("podcast-novo-audio").addEventListener("change", () => {
+  const arquivo = $("podcast-novo-audio").files[0];
+  if (previaAudioUrl) URL.revokeObjectURL(previaAudioUrl);
+  previaAudioUrl = "";
+  if (!arquivo) { $("podcast-previa-bloco").hidden = true; return; }
+  previaAudioUrl = URL.createObjectURL(arquivo);
+  $("podcast-previa-audio").src = previaAudioUrl;
+  $("podcast-previa-nome").textContent = arquivo.name;
+  $("podcast-previa-bloco").hidden = false;
+});
+$("podcast-novo-link").addEventListener("input", () => {
+  const link = $("podcast-novo-link").value.trim();
+  if (!link || $("podcast-novo-audio").files[0]) return;
+  $("podcast-previa-audio").src = link;
+  $("podcast-previa-nome").textContent = link;
+  $("podcast-previa-bloco").hidden = false;
+});
+$("podcast-novo-capa").addEventListener("change", () => {
+  const arquivo = $("podcast-novo-capa").files[0];
+  if (previaCapaUrl) URL.revokeObjectURL(previaCapaUrl);
+  previaCapaUrl = "";
+  if (!arquivo) { $("podcast-capa-previa").hidden = true; return; }
+  previaCapaUrl = URL.createObjectURL(arquivo);
+  $("podcast-capa-previa").src = previaCapaUrl;
+  $("podcast-capa-previa").hidden = false;
+});
+function lerCapaPodcast(arquivo) {
+  return new Promise(resolve => {
+    if (!arquivo) { resolve(""); return; }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const escala = Math.min(1, 700 / Math.max(img.width, img.height));
+        const tela = document.createElement("canvas");
+        tela.width = Math.max(1, Math.round(img.width * escala));
+        tela.height = Math.max(1, Math.round(img.height * escala));
+        tela.getContext("2d").drawImage(img, 0, 0, tela.width, tela.height);
+        resolve(tela.toDataURL("image/jpeg", 0.82));
+      } catch (_) { resolve(""); }
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => { URL.revokeObjectURL(img.src); resolve(""); };
+    img.src = URL.createObjectURL(arquivo);
+  });
+}
+$("form-podcast").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  if (!ehPastoral()) return;
+  const igreja = igrejaAtual();
+  const erro = mensagem => {
+    $("podcast-erro").textContent = mensagem;
+    $("podcast-erro").hidden = false;
+  };
+  $("podcast-erro").hidden = true;
+  const titulo = $("podcast-novo-titulo").value.trim();
+  const arquivo = $("podcast-novo-audio").files[0] || null;
+  const link = $("podcast-novo-link").value.trim();
+  if (!titulo) { erro("Informe o título do episódio."); return; }
+  if (!arquivo && !link) {
+    erro("Escolha o áudio do aparelho ou informe o link do áudio."); return;
+  }
+  if (arquivo && !/^audio\//.test(arquivo.type || "")
+      && !/\.(mp3|m4a|wav|ogg)$/i.test(arquivo.name)) {
+    erro("Esse arquivo não parece um áudio. Escolha um MP3, M4A, WAV ou OGG."); return;
+  }
+  const botao = $("botao-publicar-podcast");
+  botao.disabled = true; botao.textContent = "Publicando...";
+  const episodio = { id: uid(), titulo,
+    descricao: $("podcast-novo-descricao").value.trim(),
+    data: $("podcast-novo-data").value || hojeISO(),
+    audioUrl: arquivo ? "" : link,
+    audioId: arquivo ? uid() : "",
+    arquivoNome: arquivo ? arquivo.name : "",
+    capa: await lerCapaPodcast($("podcast-novo-capa").files[0] || null),
+    publicado: true, semana: $("podcast-novo-semana").checked,
+    criadoEm: new Date().toISOString(), exemplo: false };
+  try {
+    if (arquivo) await guardarAudioPodcast(episodio.audioId, arquivo);
+  } catch (_) {
+    botao.disabled = false; botao.textContent = "Publicar para os membros";
+    erro("Não consegui guardar o áudio neste aparelho. "
+      + "Pode ser falta de espaço. Tente um arquivo menor.");
+    return;
+  }
+  const semanaAnterior = episodioDaSemana(igreja);
+  if (episodio.semana) (igreja.podcasts || []).forEach(e => { e.semana = false; });
+  if (!episodio.semana && !semanaAnterior) episodio.semana = true;
+  igreja.podcasts = igreja.podcasts || [];
+  igreja.podcasts.push(episodio);
+  sincronizarPodcastLegado(igreja);
+  notificarTodos("Novo episódio do podcast", titulo);
+  if (!salvar()) {
+    igreja.podcasts = igreja.podcasts.filter(e => e.id !== episodio.id);
+    sincronizarPodcastLegado(igreja);
+    if (episodio.audioId) apagarAudioPodcast(episodio.audioId);
+    botao.disabled = false; botao.textContent = "Publicar para os membros";
+    erro("Não consegui guardar o episódio neste aparelho. Tente de novo.");
+    return;
+  }
+  ev.target.reset();
+  $("podcast-novo-semana").checked = true;
+  $("podcast-novo-data").value = hojeISO();
+  limparPreviaPodcast();
+  botao.disabled = false; botao.textContent = "Publicar para os membros";
+  desenharComunidade();
+  recado("Episódio publicado para os membros neste aparelho (teste). 🎙️");
+});
+$("lista-podcast-pastoral").addEventListener("click", async ev => {
+  if (!ehPastoral()) return;
+  const igreja = igrejaAtual();
+  const trocar = ev.target.closest("button[data-podcast-semana]");
+  const apagar = ev.target.closest("button[data-podcast-apagar]");
+  if (trocar) {
+    const episodio = (igreja.podcasts || []).find(e => e.id === trocar.dataset.podcastSemana);
+    if (!episodio) return;
+    marcarEpisodioDaSemana(igreja, episodio.id);
+    sincronizarPodcastLegado(igreja);
+    notificarTodos("Novo episódio do podcast", episodio.titulo);
+    salvar(); desenharComunidade();
+    recado("Episódio da semana trocado: " + episodio.titulo);
+  } else if (apagar) {
+    const episodio = (igreja.podcasts || []).find(e => e.id === apagar.dataset.podcastApagar);
+    if (!episodio) return;
+    if (!confirm("Apagar o episódio \"" + episodio.titulo + "\"? "
+      + "Ele sai da lista dos membros.")) return;
+    const eraSemana = episodioDaSemana(igreja)
+      && episodioDaSemana(igreja).id === episodio.id;
+    igreja.podcasts = igreja.podcasts.filter(e => e.id !== episodio.id);
+    if (eraSemana) {
+      const proximo = episodiosPublicados(igreja)[0];
+      if (proximo) marcarEpisodioDaSemana(igreja, proximo.id);
+    }
+    sincronizarPodcastLegado(igreja);
+    salvar();
+    if (episodio.audioId) {
+      const url = urlsAudioPodcast.get(episodio.audioId);
+      if (url) { URL.revokeObjectURL(url); urlsAudioPodcast.delete(episodio.audioId); }
+      await apagarAudioPodcast(episodio.audioId);
+    }
+    desenharComunidade();
+    recado("Episódio apagado.");
+  }
 });
 
 /* ficha de membro */
@@ -1227,7 +1548,9 @@ function itensDeBusca() {
     { titulo: "Eventos", texto: "eventos agenda", tela: "eventos" },
     { titulo: "Pedidos de oração", texto: "oração orar pedido", tela: "oracao" },
     { titulo: "Devocional diário", texto: igreja.devocional.titulo + " " + igreja.devocional.versiculo, tela: "devocional" },
-    { titulo: "Podcast da igreja", texto: igreja.podcast.titulo, tela: "podcast" },
+    { titulo: "Podcast da igreja",
+      texto: episodiosPublicados(igreja).map(e => e.titulo + " " + (e.descricao || "")).join(" "),
+      tela: "podcast" },
     { titulo: "Dízimo e oferta", texto: "pix ofertar dizimar", tela: "dizimo" },
     { titulo: "Minha ficha", texto: "ficha cadastro aniversário telefone endereço", tela: "ficha" }
   ];
@@ -1272,13 +1595,6 @@ $("form-igreja").addEventListener("submit", ev => {
   igreja.devocional = { data: hojeISO(), titulo: $("igreja-devocional-titulo").value.trim(),
     versiculo: $("igreja-devocional-versiculo").value.trim(),
     texto: $("igreja-devocional-texto").value.trim() };
-  const podcastNovo = $("igreja-podcast-titulo").value.trim();
-  if (podcastNovo && podcastNovo !== igreja.podcast.titulo) {
-    notificarTodos("Novo episódio do podcast", podcastNovo);
-  }
-  igreja.podcast = { data: hojeISO(), titulo: podcastNovo,
-    descricao: $("igreja-podcast-descricao").value.trim(),
-    audioUrl: $("igreja-podcast-audio").value.trim() };
   igreja.pix = { chave: $("igreja-pix-chave").value.trim(),
     nome: $("igreja-pix-nome").value.trim(), banco: $("igreja-pix-banco").value.trim() };
   salvar(); atualizarTudo(); recado("Dados da igreja salvos.");
