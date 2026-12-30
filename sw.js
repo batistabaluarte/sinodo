@@ -1,12 +1,28 @@
 /* SINODO: cópia leve guardada no celular, para abrir como aplicativo
    instalado e continuar abrindo sem internet. Para publicar versão
    nova, troque o número no nome do cache e envie este arquivo junto. */
-const CACHE = "sinodo-v22-2026-12-30-permissoes-entrada-direta";
+const CACHE = "sinodo-v24-2026-12-30-igreja-exemplo-completa";
 const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "config.js",
   "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
   "apple-touch-icon.png", "manifest.webmanifest"];
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
+  /* Sem skipWaiting automático: a versão nova fica aguardando e o
+     aplicativo mostra o balão "Nova versão disponível". Só ativa
+     quando a pessoa toca em Atualizar agora (mensagem abaixo).
+     Na primeira instalação não há versão anterior, então ativa
+     normalmente ao terminar de instalar. */
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)));
+});
+self.addEventListener("message", e => {
+  const tipo = e.data && e.data.type;
+  if (tipo === "SKIP_WAITING" || tipo === "ATUALIZAR_AGORA") {
+    /* Limpa caches antigos antes de ativar; dados locais, sessão e
+       banco não são tocados (só Cache Storage de arquivos do app). */
+    e.waitUntil(caches.keys()
+      .then(chaves => Promise.all(
+        chaves.filter(c => c !== CACHE).map(c => caches.delete(c))))
+      .then(() => self.skipWaiting()));
+  }
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(chaves =>

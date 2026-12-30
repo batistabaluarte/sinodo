@@ -303,3 +303,23 @@ a.botao{display:inline-block}
 .permissoes-usuario{border:1px solid var(--borda);border-radius:14px;padding:.8rem 1rem;margin:.8rem 0;background:#fbf9f3}
 .permissoes-usuario legend{font-weight:800;color:var(--azul);padding:0 .35rem}
 .permissoes-usuario .opcao-check{margin:.4rem 0 .8rem}
+
+/* Atualizar versão + balão de nova versão (Junio, 30/12/2026) */
+.atualizar-status{font-weight:700;color:var(--azul)}
+.balao-nova-versao{position:fixed;left:50%;bottom:1.2rem;transform:translateX(-50%);
+  z-index:40;width:min(430px,calc(100vw - 2rem));background:var(--azul);color:#fff;
+  border:2px solid var(--dourado);border-radius:18px;padding:1rem 1.1rem;
+  box-shadow:0 16px 42px rgba(0,0,0,.38)}
+.balao-nova-versao strong{font-size:1.05rem;color:var(--dourado-claro)}
+.balao-nova-versao p{margin:.45rem 0 .85rem;line-height:1.45}
+.balao-acoes{display:flex;gap:.6rem;flex-wrap:wrap}
+.balao-acoes .botao{flex:1;min-width:130px}
+@media print{.balao-nova-versao,[data-atualizar-versao]{display:none!important}}
+
+/* Igreja de exemplo completa (Junio, 30/12/2026) */
+.faixa-demo{max-width:980px;margin:.8rem auto 0;padding:.75rem 1rem;
+  background:#fff8e6;border:2px solid var(--dourado);border-radius:14px;
+  color:var(--azul);font-weight:700;line-height:1.45}
+.faixa-demo strong{background:var(--dourado);border-radius:999px;
+  padding:.15rem .6rem;margin-right:.45rem;color:#241a02}
+@media print{.faixa-demo{display:none!important}}

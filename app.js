@@ -1576,6 +1576,384 @@ function sincronizarPodcastLegado(igreja) {
     : { titulo: "", descricao: "", audioUrl: "", data: "" };
   return igreja.podcast;
 }
+
+/* Igreja de exemplo completa (Junio, 30/12/2026): demonstração rica,
+   claramente fictícia e só neste aparelho. Nada daqui entra no banco
+   real nem mistura com igreja de cliente: a igreja é marcada exemplo,
+   os ids não são UUID de banco e a sincronização real só grava a
+   igreja real da sessão. Ao clicar em Conhecer, o visitante entra
+   direto como Pastor Exemplo (principal) e troca de área para testar
+   Pastoral, Suporte e Membro sem senha visível. */
+function audioExemploDemo() {
+  const taxa = 8000, amostras = taxa / 2;
+  const bytes = new Uint8Array(44 + amostras);
+  const v = new DataView(bytes.buffer);
+  const txt = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  txt(0, "RIFF"); v.setUint32(4, 36 + amostras, true); txt(8, "WAVEfmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, taxa, true); v.setUint32(28, taxa, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); txt(36, "data");
+  v.setUint32(40, amostras, true);
+  for (let i = 0; i < amostras; i++) {
+    bytes[44 + i] = 128 + Math.round(Math.sin(i / 14) * 42);
+  }
+  let bin = "";
+  bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return "data:audio/wav;base64," + btoa(bin);
+}
+function semearDemoCompleta(estado, datas) {
+  const { hoje, iso, amanha, emDias } = datas;
+  const igreja = estado.igrejas.find(i => i.id === "igreja-exemplo");
+  if (!igreja) return estado;
+  igreja.exemplo = true;
+  igreja.nome = "Igreja Exemplo (demonstração)";
+  igreja.planoTipo = "completo"; igreja.plano = "anual";
+  igreja.planoAte = emDias(365); igreja.planoBloqueado = false;
+  igreja.planoTeste = false;
+  if (!igreja.aviso) igreja.aviso =
+    "Graça e Paz! Neste domingo teremos Santa Ceia. Traga sua família. (EXEMPLO)";
+  igreja.unidades = ["Sede", "Filial"];
+  padroesIgreja(igreja);
+  if (!igreja.unidadesInfo.Sede.foto) igreja.unidadesInfo.Sede.foto =
+    fotoExemplo("Sede", "#12294d", "#1b3a6b");
+  if (!igreja.unidadesInfo.Filial.foto) igreja.unidadesInfo.Filial.foto =
+    fotoExemplo("Filial", "#5b3a12", "#8a5a1d");
+  if (!igreja.pix.chave) igreja.pix =
+    { chave: "igreja@exemplo.com", nome: "Igreja Exemplo (EXEMPLO)", banco: "Banco Exemplo" };
+  if (!igreja.documentoLogo) igreja.documentoLogo =
+    fotoExemplo("SINODO", "#12294d", "#1b3a6b");
+  if (!igreja.documentoImagem) igreja.documentoImagem = igreja.documentoLogo;
+
+  const fichaDemo = (nascimento, congregacao, cargo, ministerio) => ({
+    nascimento, telefone: "(31) 90000-0000 (EXEMPLO)",
+    endereco: "Rua Exemplo, 100, Centro (EXEMPLO)", congregacao,
+    batismo: "Sim", cargo, ministerio, estadoCivil: "Casado(a)",
+    comoConheceu: "Convite de um irmão (EXEMPLO)" });
+  const pessoas = [
+    ["u-pastor", "Pastor Exemplo", "pastor@exemplo.com",
+      { membro: true, suporte: "editar", pastoral: "principal" },
+      fichaDemo("1980-05-10", "Sede", "Pastor presidente", "Pastoral")],
+    ["u-admin", "Secretaria Exemplo", "admin@exemplo.com",
+      { membro: true, suporte: "editar", pastoral: "principal" },
+      fichaDemo("1985-03-15", "Sede", "Secretária", "Secretaria")],
+    ["u-moderadora", "Pastora Moderadora Exemplo", "moderadora@exemplo.com",
+      { membro: true, suporte: null, pastoral: "moderador" },
+      fichaDemo("1987-07-20", "Filial", "Pastora auxiliar", "Intercessão")],
+    ["u-financeiro", "Tesoureira Exemplo", "financeiro@exemplo.com",
+      { membro: false, suporte: "lancar", pastoral: null },
+      fichaDemo("1990-09-02", "Sede", "Tesoureira", "Tesouraria")],
+    ["u-lancar", "Auxiliar Exemplo", "lancar@exemplo.com",
+      { membro: true, suporte: "ver", pastoral: null },
+      fichaDemo("1994-11-11", "Filial", "Auxiliar de tesouraria", "Tesouraria")],
+    ["u-ver", "Conselho Exemplo", "ver@exemplo.com",
+      { membro: false, suporte: "ver", pastoral: null },
+      fichaDemo("1978-01-25", "Sede", "Conselho fiscal", "Conselho")],
+    ["u-membro", "Maria Exemplo", "membro@exemplo.com",
+      { membro: true, suporte: null, pastoral: null },
+      fichaDemo("1990-" + iso(hoje).slice(5), "Sede", "Membro", "Louvor")],
+    ["u-membro2", "João Exemplo", "joao@exemplo.com",
+      { membro: true, suporte: null, pastoral: null },
+      fichaDemo("1988-" + iso(amanha).slice(5), "Filial", "Membro", "Recepção")],
+    ["u-ana", "Ana Exemplo", "ana@exemplo.com",
+      { membro: true, suporte: null, pastoral: null },
+      fichaDemo("1996-" + iso(hoje).slice(5, 7) + "-15", "Sede", "Membro", "Crianças")],
+    ["u-pedro", "Pedro Exemplo", "pedro@exemplo.com",
+      { membro: true, suporte: "lancar", pastoral: null },
+      fichaDemo("1992-06-18", "Filial", "Diácono", "Diaconia")],
+    ["u-lucia", "Lúcia Exemplo", "lucia@exemplo.com",
+      { membro: true, suporte: null, pastoral: "moderador" },
+      fichaDemo("1989-10-05", "Sede", "Líder de jovens", "Jovens")],
+    ["u-rafael", "Rafael Exemplo", "rafael@exemplo.com",
+      { membro: true, suporte: null, pastoral: null },
+      fichaDemo("2001-02-14", "Filial", "Membro", "Mídia")]
+  ];
+  pessoas.forEach(([id, nome, email, permissoes, ficha]) => {
+    let usuario = estado.usuarios.find(u => u.id === id);
+    if (!usuario) {
+      usuario = { id, igrejaId: "igreja-exemplo", nome, email,
+        senha: "igreja", ficha, cadastroEm: emDias(-180) };
+      estado.usuarios.push(usuario);
+    }
+    usuario.igrejaId = "igreja-exemplo";
+    usuario.nome = nome; usuario.email = email;
+    if (!usuario.ficha || !usuario.ficha.nascimento) usuario.ficha = ficha;
+    if (!igreja.demoPermissoesSemeadas) aplicarPermissoes(usuario, permissoes);
+  });
+  igreja.demoPermissoesSemeadas = true;
+  estado.usuarios.forEach(normalizarPermissoesUsuario);
+  garantirNumerosRegistro(estado.usuarios, iso(hoje));
+  const porId = id => estado.usuarios.find(u => u.id === id);
+
+  const garantir = (lista, itens) => {
+    const atuais = Array.isArray(estado[lista]) ? estado[lista] : [];
+    itens.forEach(item => {
+      if (!atuais.some(atual => atual.id === item.id)) atuais.push(item);
+    });
+    estado[lista] = atuais;
+  };
+
+  if (!estado.lancamentos.some(l => l.igrejaId === "igreja-exemplo")) {
+    estado.lancamentos.push(...exemplos());
+  }
+  garantir("lancamentos", [
+    { id: "lanc-demo-dizimo-maria", igrejaId: "igreja-exemplo", tipo: "entrada",
+      categoria: "Dízimo", valor: 350, data: emDias(-2), unidade: "Sede",
+      forma: "Pix", nome: "Maria Exemplo", obs: "Dízimo do mês (EXEMPLO)",
+      comprovante: "", exemplo: true },
+    { id: "lanc-demo-dizimo-joao", igrejaId: "igreja-exemplo", tipo: "entrada",
+      categoria: "Dízimo", valor: 420, data: emDias(-2), unidade: "Filial",
+      forma: "Pix", nome: "João Exemplo", obs: "Dízimo do mês (EXEMPLO)",
+      comprovante: "", exemplo: true },
+    { id: "lanc-demo-oferta-culto", igrejaId: "igreja-exemplo", tipo: "entrada",
+      categoria: "Oferta", valor: 685.50, data: emDias(-2), unidade: "Sede",
+      forma: "Dinheiro", nome: "", obs: "Oferta do culto de domingo (EXEMPLO)",
+      comprovante: "", exemplo: true },
+    { id: "lanc-demo-missoes", igrejaId: "igreja-exemplo", tipo: "entrada",
+      categoria: "Missões", valor: 510, data: emDias(-5), unidade: "Filial",
+      forma: "Pix", nome: "", obs: "Oferta missionária (EXEMPLO)",
+      comprovante: "", exemplo: true },
+    { id: "lanc-demo-campanha", igrejaId: "igreja-exemplo", tipo: "entrada",
+      categoria: "Campanha", valor: 1240, data: emDias(-8), unidade: "Sede",
+      forma: "Cartão", nome: "", obs: "Campanha de construção (EXEMPLO)",
+      comprovante: "", exemplo: true },
+    { id: "lanc-demo-aluguel", igrejaId: "igreja-exemplo", tipo: "saida",
+      categoria: "Aluguel", valor: 1200, data: emDias(-10), unidade: "Sede",
+      forma: "Transferência", nome: "", obs: "Aluguel do templo (EXEMPLO)",
+      comprovante: "", exemplo: true },
+    { id: "lanc-demo-prebenda", igrejaId: "igreja-exemplo", tipo: "saida",
+      categoria: "Prebenda", valor: 600, data: emDias(-9), unidade: "Sede",
+      forma: "Pix", nome: "", obs: "Prebenda pastoral (EXEMPLO)",
+      comprovante: "", exemplo: true },
+    { id: "lanc-demo-obra-social", igrejaId: "igreja-exemplo", tipo: "saida",
+      categoria: "Obra social", valor: 380, data: emDias(-6), unidade: "Filial",
+      forma: "Dinheiro", nome: "", obs: "Cestas para famílias (EXEMPLO)",
+      comprovante: "", exemplo: true }
+  ]);
+
+  garantir("postagens", [
+    { id: "post-exemplo-1", igrejaId: "igreja-exemplo", autorId: "u-pastor",
+      nome: "Pastor Exemplo", cargo: "Pastor presidente",
+      texto: "Graça e Paz, igreja! Domingo teremos Santa Ceia. Prepare o coração e traga sua família. (EXEMPLO)",
+      data: iso(hoje), curtidas: ["u-membro", "u-membro2", "u-ana"], exemplo: true,
+      comentarios: [
+        { id: "com-exemplo-1", autorId: "u-membro", nome: "Maria Exemplo", cargo: "Membro",
+          texto: "Amém! Estaremos lá. (EXEMPLO)", data: iso(hoje) },
+        { id: "com-exemplo-2", autorId: "u-ana", nome: "Ana Exemplo", cargo: "Membro",
+          texto: "Vou convidar minha vizinha. (EXEMPLO)", data: iso(hoje) }] },
+    { id: "post-exemplo-2", igrejaId: "igreja-exemplo", autorId: "u-membro2",
+      nome: "João Exemplo", cargo: "Membro",
+      texto: "Agradeço a Deus pela semana de oração. Foi bênção! (EXEMPLO)",
+      data: emDias(-1), curtidas: ["u-pastor", "u-membro"], exemplo: true,
+      comentarios: [{ id: "com-exemplo-3", autorId: "u-pastor", nome: "Pastor Exemplo",
+        cargo: "Pastor presidente", texto: "Glória a Deus! Seguimos firmes. (EXEMPLO)",
+        data: emDias(-1) }] },
+    { id: "post-exemplo-3", igrejaId: "igreja-exemplo", autorId: "u-lucia",
+      nome: "Lúcia Exemplo", cargo: "Líder de jovens",
+      texto: "Jovens, sábado tem ensaio às 16h na Sede. Não faltem! (EXEMPLO)",
+      data: emDias(-2), curtidas: ["u-rafael", "u-ana"], exemplo: true, comentarios: [] }
+  ]);
+  garantir("avisos", [
+    { id: "aviso-exemplo-1", igrejaId: "igreja-exemplo",
+      titulo: "Santa Ceia neste domingo (EXEMPLO)",
+      texto: "Neste domingo teremos Santa Ceia nos cultos da Sede e da Filial. Chegue um pouco mais cedo para orarmos juntos.",
+      data: iso(hoje), autor: "Secretaria Exemplo", exemplo: true },
+    { id: "aviso-exemplo-2", igrejaId: "igreja-exemplo",
+      titulo: "Ensaio do louvor (EXEMPLO)",
+      texto: "O ensaio do ministério de louvor será no sábado, às 16h, na Sede.",
+      data: emDias(-2), autor: "Secretaria Exemplo", exemplo: true },
+    { id: "aviso-exemplo-3", igrejaId: "igreja-exemplo",
+      titulo: "Campanha de cestas básicas (EXEMPLO)",
+      texto: "Estamos arrecadando alimentos não perecíveis até o fim do mês, na recepção das duas congregações.",
+      data: emDias(-4), autor: "Pastora Moderadora Exemplo", exemplo: true }
+  ]);
+  garantir("eventos", [
+    { id: "evento-exemplo-1", igrejaId: "igreja-exemplo", titulo: "Vigília de Oração (EXEMPLO)",
+      data: emDias(1), hora: "22:00", unidade: "Sede",
+      endereco: "Rua Exemplo, 100, Centro (EXEMPLO)",
+      descricao: "Uma noite de oração, louvor e Palavra. Traga sua Bíblia.", exemplo: true },
+    { id: "evento-exemplo-2", igrejaId: "igreja-exemplo", titulo: "Batismo nas Águas (EXEMPLO)",
+      data: emDias(9), hora: "09:00", unidade: "Filial",
+      endereco: "Av. Exemplo, 200, Bairro Exemplo (EXEMPLO)",
+      descricao: "Celebração do batismo dos novos irmãos. Convide sua família.", exemplo: true },
+    { id: "evento-exemplo-3", igrejaId: "igreja-exemplo", titulo: "Conferência da Família (EXEMPLO)",
+      data: emDias(16), hora: "19:30", unidade: "Sede",
+      endereco: "Rua Exemplo, 100, Centro (EXEMPLO)",
+      descricao: "Palavra e louvor para toda a família. Entrada gratuita.", exemplo: true }
+  ]);
+  garantir("pedidos", [
+    { id: "pedido-exemplo-1", igrejaId: "igreja-exemplo", autorId: "u-membro2",
+      nome: "João Exemplo", texto: "Peço oração pela saúde da minha mãe. (EXEMPLO)",
+      data: iso(hoje), visibilidade: "publica",
+      orando: ["u-membro", "u-pastor", "u-ana"], exemplo: true },
+    { id: "pedido-exemplo-2", igrejaId: "igreja-exemplo", autorId: "u-ana",
+      nome: "Ana Exemplo", texto: "Orem pela minha família e pelo novo emprego. (EXEMPLO)",
+      data: emDias(-1), visibilidade: "publica", orando: ["u-lucia"], exemplo: true },
+    { id: "pedido-exemplo-particular", igrejaId: "igreja-exemplo", autorId: "u-membro",
+      nome: "Maria Exemplo",
+      texto: "Pedido particular de exemplo: só a Pastoral vê este pedido. (EXEMPLO)",
+      data: emDias(-1), visibilidade: "particular", orando: ["u-pastor"], exemplo: true }
+  ]);
+  garantir("notificacoes", [
+    { id: "notif-exemplo-1", igrejaId: "igreja-exemplo",
+      titulo: "Santa Ceia neste domingo (EXEMPLO)",
+      texto: "Chegue um pouco mais cedo para orarmos juntos.",
+      data: iso(hoje), lidaPor: [], exemplo: true },
+    { id: "notif-exemplo-2", igrejaId: "igreja-exemplo",
+      titulo: "Novo episódio do podcast (EXEMPLO)",
+      texto: "Episódio da semana já disponível para ouvir.",
+      data: emDias(-1), lidaPor: ["u-pastor"], exemplo: true }
+  ]);
+  garantir("parabens", [
+    { id: "parabens-exemplo-1", igrejaId: "igreja-exemplo", deId: "u-membro2",
+      deNome: "João Exemplo", paraId: "u-membro", paraNome: "Maria Exemplo",
+      texto: "Feliz aniversário, Maria! Que Deus abençoe o seu novo ano. (EXEMPLO)",
+      data: iso(hoje), exemplo: true }
+  ]);
+
+  const devocionaisDemo = [
+    ["devocional-exemplo-hoje", iso(hoje), "Firmes na fé (EXEMPLO)", "Salmos 27:4",
+      "Graça e Paz! Uma coisa peço ao Senhor: habitar na casa do Senhor todos os dias da minha vida. Comece o dia buscando a presença de Deus antes de qualquer outra coisa. FIQUE NA FÉ (EXEMPLO)"],
+    ["devocional-exemplo-ontem", emDias(-1), "Deus cuida de você (EXEMPLO)", "1 Pedro 5:7",
+      "Graça e Paz! Lançando sobre ele toda a vossa ansiedade, porque ele tem cuidado de vós. Descanse no cuidado do Senhor. FIQUE NA FÉ (EXEMPLO)"],
+    ["devocional-exemplo-amanha", emDias(1), "Força para continuar (EXEMPLO)", "Josué 1:9",
+      "Graça e Paz! Sê forte e corajoso; não temas, nem te espantes, porque o Senhor, teu Deus, é contigo. FIQUE NA FÉ (EXEMPLO)"]
+  ];
+  igreja.devocionais = Array.isArray(igreja.devocionais) ? igreja.devocionais : [];
+  devocionaisDemo.forEach(([id, data, titulo, versiculo, texto]) => {
+    if (!igreja.devocionais.some(d => d.id === id)) igreja.devocionais.push({
+      id, data, titulo, versiculo, texto, autor: "Pastor Exemplo",
+      publicado: true, criadoEm: data, exemplo: true });
+  });
+  sincronizarDevocionalLegado(igreja);
+
+  const audioDemo = audioExemploDemo();
+  const podcastsDemo = [
+    ["podcast-exemplo-semana", "Episódio da semana (EXEMPLO)", iso(hoje), true,
+      "Uma palavra para fortalecer a sua fé durante a semana. Áudio curto de demonstração. (EXEMPLO)"],
+    ["podcast-exemplo-anterior", "Episódio anterior (EXEMPLO)", emDias(-7), false,
+      "Episódio da semana passada, para conhecer a lista de anteriores. (EXEMPLO)"],
+    ["podcast-exemplo-antigo", "Família firmada na Palavra (EXEMPLO)", emDias(-14), false,
+      "Episódio mais antigo da demonstração. (EXEMPLO)"]
+  ];
+  igreja.podcasts = Array.isArray(igreja.podcasts) ? igreja.podcasts : [];
+  podcastsDemo.forEach(([id, titulo, data, semana, descricao]) => {
+    let episodio = igreja.podcasts.find(e => e.id === id);
+    if (!episodio) {
+      episodio = { id, titulo, descricao, data, audioUrl: audioDemo, audioId: "",
+        arquivoNome: "episodio-exemplo.wav", capa: fotoExemplo("Podcast", "#12294d", "#5b3a12"),
+        publicado: true, semana, criadoEm: data, exemplo: true };
+      igreja.podcasts.push(episodio);
+    } else if (!episodio.audioUrl && !episodio.audioId) {
+      episodio.audioUrl = audioDemo;
+      episodio.arquivoNome = episodio.arquivoNome || "episodio-exemplo.wav";
+    }
+  });
+  sincronizarPodcastLegado(igreja);
+
+  const baseDoc = { igreja: "Igreja Exemplo (demonstração) (EXEMPLO)",
+    cidade: "Cidade Exemplo", pastor: "Pastor Exemplo",
+    cargoPastor: "Pastor presidente", secretaria: "Secretaria Exemplo" };
+  const documentoDemo = (id, modeloId, dados, dataEmissao, layout, arabesco) => {
+    const montado = montarDocumento(modeloId, dados);
+    return { id, igrejaId: "igreja-exemplo", modeloId,
+      modeloTitulo: modeloDocumento(modeloId).titulo,
+      referencia: montado.referencia, dataEmissao, dados,
+      texto: protegerNumeroRegistroTexto(modeloId, dados, montado.texto),
+      logo: igreja.documentoLogo, imagemMarca: igreja.documentoImagem,
+      mostrarLogoTopo: true, marcaPosicoes: ["central", "cabecalho", "rodape"],
+      intensidadeMarca: 10, layout, arabesco,
+      emitidoPor: "Secretaria Exemplo", emitidoEm: dataEmissao + "T10:00:00.000Z",
+      exemplo: true };
+  };
+  const maria = porId("u-membro"), joao = porId("u-membro2"), ana = porId("u-ana");
+  garantir("documentos", [
+    documentoDemo("doc-exemplo-certificado-batismo", "certificado-batismo",
+      { ...baseDoc, nome: "Ana Exemplo", nascimento: ana.ficha.nascimento,
+        dataBatismo: emDias(-30), localBatismo: "templo da Sede (EXEMPLO)",
+        versiculo: "Marcos 16:16", dataEmissao: emDias(-30) },
+      emDias(-30), "certificado", "cantos-dourados"),
+    documentoDemo("doc-exemplo-certificado-membro", "certificado-membro",
+      { ...baseDoc, nome: "Maria Exemplo", numeroRegistro: maria.numeroRegistro,
+        dataAdmissao: emDias(-120), formaAdmissao: "Batismo", congregacao: "Sede",
+        dataEmissao: emDias(-120) },
+      emDias(-120), "certificado", "cantos-azul-dourado"),
+    documentoDemo("doc-exemplo-certificado-crianca", "certificado-apresentacao-crianca",
+      { ...baseDoc, nome: "Criança Exemplo", nascimento: emDias(-180),
+        pai: "João Exemplo", mae: "Maria Exemplo", dataApresentacao: emDias(-20),
+        versiculo: "Lucas 2:22", dataEmissao: emDias(-20) },
+      emDias(-20), "classico", "cantos-dourados"),
+    documentoDemo("doc-exemplo-ata-reuniao", "ata-reuniao",
+      { ...baseDoc, numeroAta: "01/2026 (EXEMPLO)", dataReuniao: emDias(-15),
+        horaInicio: "19:30", horaFim: "21:00", local: "sala da secretaria (EXEMPLO)",
+        presidente: "Pastor Exemplo", secretario: "Secretaria Exemplo",
+        presentes: "Pastor Exemplo\nSecretaria Exemplo\nTesoureira Exemplo\nPastora Moderadora Exemplo",
+        pauta: "Calendário do mês\nCampanha de cestas básicas\nManutenção do templo",
+        deliberacoes: "Aprovado o calendário do mês.\nAprovada a campanha de cestas básicas.\nTesouraria apresentará orçamento da manutenção.",
+        dataEmissao: emDias(-15) },
+      emDias(-15), "classico", "cantos-azul-dourado"),
+    documentoDemo("doc-exemplo-ata-assembleia", "ata-assembleia",
+      { ...baseDoc, numeroAta: "02/2026 (EXEMPLO)", tipoAssembleia: "Ordinária",
+        dataAssembleia: emDias(-45), horaInicio: "18:00", horaFim: "20:00",
+        local: "templo da Sede (EXEMPLO)", presidente: "Pastor Exemplo",
+        secretario: "Secretaria Exemplo", quorum: "42 membros presentes (EXEMPLO)",
+        presentes: "Lista de presença arquivada na secretaria (EXEMPLO).",
+        pauta: "Relatório da tesouraria\nEleição da diretoria\nCalendário anual",
+        deliberacoes: "Relatório aprovado por unanimidade.\nDiretoria eleita para o próximo biênio.\nCalendário anual aprovado.",
+        dataEmissao: emDias(-45) },
+      emDias(-45), "moderno", "moldura-completa"),
+    documentoDemo("doc-exemplo-carta-transferencia", "carta-transferencia",
+      { ...baseDoc, nome: "João Exemplo", numeroRegistro: joao.numeroRegistro,
+        igrejaDestino: "Igreja Destino Exemplo", cidadeDestino: "Cidade Exemplo",
+        dataAdmissao: emDias(-300), situacao: "Em comunhão e em atividade",
+        observacoes: "Serve na recepção da Filial. (EXEMPLO)",
+        dataEmissao: emDias(-5) },
+      emDias(-5), "classico", "cantos-dourados"),
+    documentoDemo("doc-exemplo-declaracao-membro", "declaracao-membro",
+      { ...baseDoc, nome: "Maria Exemplo", numeroRegistro: maria.numeroRegistro,
+        dataAdmissao: emDias(-120), congregacao: "Sede",
+        situacao: "Membro ativo", finalidade: "comprovação de membresia (EXEMPLO)",
+        dataEmissao: emDias(-3) },
+      emDias(-3), "neutro-elegante", "cantos-neutros"),
+    documentoDemo("doc-exemplo-nomeacao", "instrumento-nomeacao-posse",
+      { ...baseDoc, nome: "Lúcia Exemplo", cargo: "Líder do ministério de jovens",
+        area: "Sede", dataInicio: emDias(-60), periodo: "1 ano, renovável",
+        atribuicoes: "Coordenar os cultos de jovens.\nAcompanhar novos convertidos.",
+        dataEmissao: emDias(-60) },
+      emDias(-60), "moderno", "faixas-douradas"),
+    documentoDemo("doc-exemplo-recomendacao", "carta-recomendacao",
+      { ...baseDoc, nome: "Ana Exemplo", numeroRegistro: ana.numeroRegistro,
+        destinatario: "À instituição de destino (EXEMPLO)",
+        tempoMembro: "membro ativa da Sede",
+        qualidades: "Serve com fidelidade no ministério de crianças e tem bom testemunho. (EXEMPLO)",
+        motivo: "Participação em curso de capacitação. (EXEMPLO)",
+        dataEmissao: emDias(-7) },
+      emDias(-7), "classico", "cantos-dourados"),
+    documentoDemo("doc-exemplo-declaracao-pastor", "declaracao-pastor",
+      { ...baseDoc, nome: "Pastor Exemplo",
+        numeroRegistro: porId("u-pastor").numeroRegistro,
+        cargo: "Pastor presidente", dataInicio: emDias(-900),
+        finalidade: "comprovação de função pastoral (EXEMPLO)",
+        dataEmissao: emDias(-2) },
+      emDias(-2), "neutro-elegante", "cantos-neutros"),
+    documentoDemo("doc-exemplo-oficio", "oficio",
+      { ...baseDoc, numeroOficio: "01/2026 (EXEMPLO)",
+        destinatario: "Instituição Exemplo", cargoDestinatario: "Diretoria",
+        assunto: "Solicitação de parceria para ação social (EXEMPLO)",
+        texto: "Solicitamos parceria para a campanha de cestas básicas destinada às famílias do bairro. (EXEMPLO)",
+        dataEmissao: emDias(-4) },
+      emDias(-4), "limpo", "nenhum"),
+    documentoDemo("doc-exemplo-convite", "convite-oficial",
+      { ...baseDoc, convidado: "Família Exemplo",
+        evento: "Culto de aniversário da igreja (EXEMPLO)",
+        dataEvento: emDias(21), horaEvento: "19:00",
+        local: "templo da Sede", endereco: "Rua Exemplo, 100, Centro (EXEMPLO)",
+        mensagem: "Será uma alegria celebrar com vocês. (EXEMPLO)",
+        dataEmissao: emDias(-1) },
+      emDias(-1), "certificado", "moldura-completa")
+  ].filter(doc => camposFaltandoDocumento(doc.modeloId, doc.dados).length === 0));
+  return estado;
+}
+
 function conteudoExemplo(estado) {
   const hoje = new Date();
   const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")
@@ -1711,6 +2089,7 @@ function conteudoExemplo(estado) {
   /* Número de registro único de cada membro (Junio, 30/12/2026):
      membro antigo sem número recebe na ordem de cadastro. */
   garantirNumerosRegistro(estado.usuarios, iso(hoje));
+  semearDemoCompleta(estado, { hoje, iso, amanha, emDias });
   return estado;
 }
 
@@ -2762,33 +3141,16 @@ $("form-criar").addEventListener("submit", ev => {
   }
   tentarEntrar(usuario, null, true); // aguarda a liberação de Desenvolvedor: Angel, K.
 });
-/* Igreja de exemplo: também só e-mail e senha, sem escolher área.
-   As senhas de exemplo não aparecem na tela. */
-const DEMO_EXEMPLO = {
-  "financeiro@exemplo.com": { id: "u-financeiro", senha: "dizimo" },
-  "admin@exemplo.com": { id: "u-admin", senha: "1234" },
-  "membro@exemplo.com": { id: "u-membro", senha: "igreja" }
-};
+/* Igreja de exemplo completa (Junio, 30/12/2026): um clique entra
+   direto, sem cadastro e sem senha visível, como Pastor Exemplo
+   principal. A demonstração é local e fictícia; sair volta para a
+   entrada e nenhuma igreja real é tocada. */
 $("botao-demo").addEventListener("click", () => {
-  $("demo-email").value = "";
-  $("demo-senha").value = "";
-  $("demo-senha-erro").hidden = true;
-  $("form-demo-senha").hidden = false;
-  $("demo-email").focus();
-});
-$("form-demo-senha").addEventListener("submit", ev => {
-  ev.preventDefault();
-  const email = $("demo-email").value.trim().toLowerCase();
-  const demo = DEMO_EXEMPLO[email];
-  if (!demo || $("demo-senha").value !== demo.senha) {
-    $("demo-senha-erro").textContent =
-      "E-mail ou senha inválidos. Tente novamente ou entre em contato com o desenvolvedor.";
-    $("demo-senha-erro").hidden = false;
-    return;
-  }
-  const usuario = estado.usuarios.find(u => u.id === demo.id);
-  $("form-demo-senha").hidden = true;
-  if (usuario) tentarEntrar(usuario, null, true);
+  conteudoExemplo(estado);
+  const usuario = estado.usuarios.find(u => u.id === "u-pastor");
+  if (!usuario) return;
+  salvar();
+  tentarEntrar(usuario, null, true);
 });
 /* Falar com o desenvolvedor (Junio, 29/12/2026, versão final): em vez
    de mandar por e-mail, o pedido fica guardado e aparece com
@@ -2895,6 +3257,8 @@ function atualizarTudo() {
   const area = areaAtual();
   const liberadas = areasLiberadasUsuario(usuario, igreja, hojeISO());
   $("topo-igreja").textContent = igreja.nome;
+  const faixaDemo = $("faixa-demo");
+  if (faixaDemo) faixaDemo.hidden = !igreja.exemplo;
   $("topo-nome").textContent = usuario.nome + " · " + TIPOS[area]
     + (area === "financeiro" && papelAtual() ? " (" + PAPEIS[papelAtual()] + ")" : "")
     + (area === "administrativo"
@@ -6403,10 +6767,155 @@ $("form-dono-igreja").addEventListener("submit", ev => {
   });
 })();
 
+/* ---------- atualizar versão (Junio, 30/12/2026) ----------
+   Botão "Atualizar versão" na entrada e no topo do aplicativo, e
+   balão "Nova versão disponível" sempre que uma versão nova do
+   service worker terminar de instalar e ficar aguardando.
+   Atualizar agora ativa a versão nova, o service worker limpa os
+   caches antigos e a página recarrega. Nada aqui apaga dados
+   locais (localStorage), sessão ou banco: só Cache Storage de
+   arquivos do aplicativo é limpo, pelo próprio service worker. */
+const atualizacaoVersao = (() => {
+  let registro = null;
+  let aguardando = null;
+  let recarregando = false;
+  let dispensadoWorker = null;
+  let aplicando = false;
+  const botoes = () => [...document.querySelectorAll("[data-atualizar-versao]")];
+  const statusEls = () => [...document.querySelectorAll("[data-atualizar-status]")];
+  function status(texto) {
+    statusEls().forEach(el => { el.textContent = texto || ""; el.hidden = !texto; });
+    if (texto && typeof recado === "function") recado(texto);
+  }
+  function mostrarBalao() {
+    const balao = $("balao-nova-versao");
+    if (balao) balao.hidden = false;
+  }
+  function esconderBalao() {
+    const balao = $("balao-nova-versao");
+    if (balao) balao.hidden = true;
+  }
+  function novaVersaoPronta(worker, forcar) {
+    if (!worker) return;
+    aguardando = worker;
+    /* Dispensado por enquanto não volta sozinho a cada verificação;
+       só reaparece se a pessoa tocar em Atualizar versão. */
+    if (forcar || worker !== dispensadoWorker) mostrarBalao();
+  }
+  function acompanharInstalacao(worker) {
+    if (!worker) return;
+    worker.addEventListener("statechange", () => {
+      /* installed + já existe controlador = versão nova aguardando.
+         Na primeira instalação não há controlador: não é atualização. */
+      if (worker.state === "installed" && navigator.serviceWorker.controller) {
+        novaVersaoPronta(registro && registro.waiting ? registro.waiting : worker);
+      }
+    });
+  }
+  function vigiarRegistro(reg) {
+    registro = reg;
+    if (reg.waiting && navigator.serviceWorker.controller) novaVersaoPronta(reg.waiting);
+    if (reg.installing) acompanharInstalacao(reg.installing);
+    reg.addEventListener("updatefound", () => acompanharInstalacao(reg.installing));
+  }
+  async function verificar(manual) {
+    if (!("serviceWorker" in navigator) || !location.protocol.startsWith("http")) {
+      if (manual) status("Atualização automática não disponível neste navegador. Feche e abra o aplicativo para tentar de novo.");
+      return false;
+    }
+    try {
+      if (!registro) vigiarRegistro(await navigator.serviceWorker.register("sw.js"));
+      if (registro.waiting && navigator.serviceWorker.controller) {
+        novaVersaoPronta(registro.waiting, manual);
+        if (manual) status("Nova versão disponível. Toque em Atualizar agora.");
+        return true;
+      }
+      if (manual) status("Procurando versão nova…");
+      await registro.update();
+      /* Dá tempo de uma instalação recém-descoberta terminar. */
+      for (let i = 0; i < 20 && registro.installing; i++) {
+        await new Promise(r => setTimeout(r, 250));
+      }
+      if (registro.waiting && navigator.serviceWorker.controller) {
+        novaVersaoPronta(registro.waiting, manual);
+        if (manual) status("Nova versão disponível. Toque em Atualizar agora.");
+        return true;
+      }
+      if (manual) status("Você já está na versão mais recente do SINODO.");
+      return false;
+    } catch (_) {
+      if (manual) status("Não consegui verificar agora. Confira a internet e tente de novo.");
+      return false;
+    }
+  }
+  function recarregarUmaVez() {
+    if (recarregando) return;
+    recarregando = true;
+    location.reload();
+  }
+  async function aplicar() {
+    const worker = aguardando || (registro && registro.waiting);
+    esconderBalao();
+    if (worker) {
+      aplicando = true;
+      status("Atualizando para a versão nova…");
+      /* controllerchange dispara quando a versão nova assume. */
+      setTimeout(recarregarUmaVez, 4000);
+      worker.postMessage({ type: "SKIP_WAITING" });
+      return true;
+    }
+    /* Sem versão aguardando: procura de novo; se achar, o balão
+       aparece. Se não achar, recarrega buscando os arquivos novos
+       na rede, sem apagar dados locais nem sessão. */
+    const achou = await verificar(false);
+    if (!achou) {
+      status("Recarregando o SINODO…");
+      setTimeout(recarregarUmaVez, 350);
+    }
+    return achou;
+  }
+  botoes().forEach(botao => botao.addEventListener("click", async () => {
+    botoes().forEach(b => { b.disabled = true; });
+    try {
+      const achou = await verificar(true);
+      if (achou) mostrarBalao();
+    } finally {
+      botoes().forEach(b => { b.disabled = false; });
+    }
+  }));
+  const agora = $("botao-atualizar-agora");
+  if (agora) agora.addEventListener("click", aplicar);
+  const depois = $("botao-atualizar-depois");
+  if (depois) depois.addEventListener("click", () => {
+    dispensadoWorker = aguardando;
+    esconderBalao();
+    status("Tudo bem. O botão Atualizar versão continua na tela quando quiser.");
+  });
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      /* Só recarrega se foi a pessoa que pediu a atualização. */
+      if (aplicando) recarregarUmaVez();
+    });
+    navigator.serviceWorker.register("sw.js")
+      .then(reg => { vigiarRegistro(reg); return reg.update().catch(() => {}); })
+      .then(() => { if (registro && registro.waiting
+          && navigator.serviceWorker.controller) novaVersaoPronta(registro.waiting); })
+      .catch(() => {});
+    /* App instalado no PC/celular pode ficar aberto por dias:
+       procura versão nova ao voltar para ele e de tempos em tempos. */
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") verificar(false);
+    });
+    window.addEventListener("focus", () => verificar(false));
+    window.addEventListener("online", () => verificar(false));
+    setInterval(() => verificar(false), 30 * 60 * 1000);
+  }
+  return { verificar, aplicar, mostrarBalao,
+    get aguardando() { return !!aguardando; } };
+})();
+window.__sinodoAtualizacao = atualizacaoVersao;
+
 /* ---------- início ---------- */
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
-}
 ajustarTextosReais();
 const parametrosHash = new URLSearchParams(location.hash.replace(/^#/, ""));
 if (MODO_REAL && parametrosHash.get("type") === "recovery"

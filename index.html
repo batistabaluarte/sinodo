@@ -53,6 +53,8 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 
     <div class="instalar-app" id="instalar-app">
       <button class="botao dourado grande" type="button" id="botao-instalar" hidden>📲 Instalar aplicativo</button>
+      <button class="botao claro grande" type="button" data-atualizar-versao>🔄 Atualizar versão</button>
+      <p class="nota atualizar-status" data-atualizar-status role="status" hidden></p>
       <p class="nota" id="instalar-instrucao">Para baixar o SINODO no celular:
         no <strong>Android</strong>, abra redesinodo.com.br no Chrome, toque nos
         três pontinhos ⋮ e em <strong>Instalar aplicativo</strong> (ou
@@ -216,20 +218,12 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 
     <div class="demo">
       <h2>Quer só conhecer?</h2>
-      <p>Entre na igreja de exemplo, com valores fictícios:</p>
+      <p>Entre direto numa igreja completa de demonstração, com membros,
+        mural, orações, documentos emitidos e valores fictícios:</p>
       <button type="button" class="botao claro grande" id="botao-demo">Conhecer a igreja de exemplo</button>
-      <form id="form-demo-senha" hidden>
-        <label>E-mail de exemplo
-          <input id="demo-email" type="email" autocomplete="off" placeholder="voce@exemplo.com">
-        </label>
-        <label>Senha
-          <input id="demo-senha" type="password" autocomplete="off" placeholder="Digite a senha">
-        </label>
-        <p id="demo-senha-erro" class="erro" hidden></p>
-        <button class="botao principal grande" type="submit" id="demo-senha-botao">Entrar na igreja de exemplo</button>
-      </form>
-      <p class="nota">Na igreja de exemplo também é só e-mail e senha:
-        a área abre conforme os acessos da pessoa.</p>
+      <p class="nota">Sem cadastro e sem senha. Você entra como pastor
+        principal de exemplo e pode trocar entre Pastoral, Suporte e
+        Membro para testar tudo. Nada aqui é dado real.</p>
       <button class="botao claro" type="button" data-falar-desenvolvedor>Falar com o desenvolvedor</button>
     </div>
     <div class="area-dono-entrada">
@@ -257,6 +251,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     </div>
     <div class="topo-usuario">
       <span>Desenvolvedor: Angel, K.</span>
+      <button class="botao claro pequeno" type="button" data-atualizar-versao>🔄 Atualizar versão</button>
       <button id="botao-sair-dono" class="botao claro pequeno" type="button">Sair</button>
     </div>
   </header>
@@ -447,9 +442,15 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     </div>
     <div class="topo-usuario">
       <span id="topo-nome"></span>
+      <button class="botao claro pequeno" type="button" data-atualizar-versao>🔄 Atualizar versão</button>
       <button id="botao-sair" class="botao claro pequeno" type="button">Sair</button>
     </div>
   </header>
+
+  <div id="faixa-demo" class="faixa-demo" hidden>
+    <strong>EXEMPLO</strong> Igreja de demonstração com dados fictícios.
+    Pode testar à vontade: nada aqui altera igrejas reais.
+  </div>
 
   <nav id="seletor-areas" class="seletor-areas" aria-label="Trocar de área" hidden>
     <span>Área aberta:</span>
@@ -1173,6 +1174,17 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <h2>Comprovante</h2>
     <img id="comprovante-img" class="comprovante-grande" alt="Foto do comprovante">
     <button class="botao principal" type="button" id="botao-fechar-comprovante">Fechar</button>
+  </div>
+</div>
+
+<div id="balao-nova-versao" class="balao-nova-versao" role="alertdialog"
+     aria-labelledby="balao-nova-versao-titulo" hidden>
+  <strong id="balao-nova-versao-titulo">Nova versão disponível</strong>
+  <p>Tem uma versão nova do SINODO pronta neste aparelho.
+    Atualizar não apaga seus dados nem encerra sua sessão.</p>
+  <div class="balao-acoes">
+    <button class="botao dourado" type="button" id="botao-atualizar-agora">Atualizar agora</button>
+    <button class="botao claro" type="button" id="botao-atualizar-depois">Agora não</button>
   </div>
 </div>
 
