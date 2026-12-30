@@ -1,11 +1,1 @@
-{
-  "name": "SINODO — Caixa da Igreja",
-  "short_name": "SINODO",
-  "description": "Controle simples do caixa da igreja, com acesso restrito.",
-  "lang": "pt-BR",
-  "start_url": ".",
-  "display": "standalone",
-  "background_color": "#12294d",
-  "theme_color": "#12294d",
-  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
-}
+{"background_color":"#12294d","description":"Gestão eclesiástica. A vida da igreja simplificada, unindo no digital a comunhão real.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"icon-maskable-512.png","type":"image/png"}],"id":"/","lang":"pt-BR","name":"SINODO — Gestão Eclesiástica","orientation":"portrait","scope":"/","short_name":"SINODO","start_url":"/","theme_color":"#12294d"}

@@ -205,6 +205,9 @@ a.botao{display:inline-block}
 .plano-cartao .plano-valor{color:var(--azul);font-weight:900;font-size:1.12rem}
 .plano-cartao .plano-valor span{color:var(--suave);font-weight:600;font-size:.85rem}
 @media (max-width:480px){.planos{grid-template-columns:1fr}}
+.instalar-app{margin:.9rem 0 .2rem;text-align:left}
+.instalar-app .botao{margin-top:0}
+.instalar-app .nota{margin:.55rem 0 0}
 
 /* Documentos da igreja (só Pastoral) */
 .documento-campos{display:grid;grid-template-columns:1fr 1fr;gap:.2rem .9rem}

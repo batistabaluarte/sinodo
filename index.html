@@ -6,8 +6,25 @@
 <title>SINODO — Gestão Eclesiástica</title>
 <meta name="description" content="SINODO: gestão eclesiástica. A vida da igreja simplificada, unindo no digital a comunhão real.">
 <meta name="theme-color" content="#12294d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SINODO">
+<link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
+<script>
+/* Guarda o convite de instalação do Android assim que o navegador o
+   oferece, mesmo antes de o app.js carregar. O botão em app.js usa
+   este evento para abrir a instalação de verdade. */
+window.__sinodoEventoInstalar = null;
+window.addEventListener("beforeinstallprompt", function (evento) {
+  evento.preventDefault();
+  window.__sinodoEventoInstalar = evento;
+  window.dispatchEvent(new Event("sinodo-pode-instalar"));
+});
+</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -32,6 +49,19 @@
         <h2>Plano completo</h2>
         <p><strong>Suporte, Pastoral e Membro</strong></p>
       </article>
+    </div>
+
+    <div class="instalar-app" id="instalar-app">
+      <button class="botao dourado grande" type="button" id="botao-instalar" hidden>📲 Instalar aplicativo</button>
+      <p class="nota" id="instalar-instrucao">Para baixar o SINODO no celular:
+        no <strong>Android</strong>, abra redesinodo.com.br no Chrome, toque nos
+        três pontinhos ⋮ e em <strong>Instalar aplicativo</strong> (ou
+        <strong>Adicionar à tela inicial</strong>). No <strong>iPhone</strong>,
+        abra no Safari, toque em Compartilhar e em
+        <strong>Adicionar à Tela de Início</strong>. O ícone do SINODO fica na
+        tela do celular e abre como aplicativo.</p>
+      <p class="nota" id="instalar-ok" role="status" hidden>✅ SINODO instalado
+        neste aparelho. Abra pelo ícone na tela do celular.</p>
     </div>
 
     <div class="abas-acesso" role="tablist">

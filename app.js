@@ -4625,6 +4625,62 @@ $("form-dono-igreja").addEventListener("submit", ev => {
 });
 
 
+/* ---------- instalar o aplicativo ----------
+   Android/Chrome: o navegador oferece o convite (beforeinstallprompt,
+   guardado no index.html); o botão abre a instalação de verdade.
+   Sem o convite (iPhone, navegador sem suporte ou instalação já
+   recusada), fica a instrução clara do caminho pelo menu. Já aberto
+   como aplicativo instalado, botão e instrução somem. */
+(function instalarAplicativo() {
+  const botao = $("botao-instalar"), instrucao = $("instalar-instrucao"),
+    ok = $("instalar-ok");
+  if (!botao || !instrucao || !ok) return;
+  const jaInstalado = () =>
+    (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) ||
+    window.navigator.standalone === true;
+  function mostrarInstalado() {
+    botao.hidden = true; instrucao.hidden = true; ok.hidden = false;
+  }
+  function mostrarBotao() {
+    if (jaInstalado()) return mostrarInstalado();
+    botao.hidden = false;
+    instrucao.innerHTML = "Toque em <strong>Instalar aplicativo</strong> para " +
+      "baixar o SINODO neste celular. O ícone fica na tela inicial e abre " +
+      "como aplicativo, igual ao da Baluarte.";
+  }
+  if (jaInstalado()) mostrarInstalado();
+  else if (window.__sinodoEventoInstalar) mostrarBotao();
+  window.addEventListener("sinodo-pode-instalar", mostrarBotao);
+  window.addEventListener("appinstalled", () => {
+    window.__sinodoEventoInstalar = null;
+    mostrarInstalado();
+  });
+  botao.addEventListener("click", async () => {
+    const evento = window.__sinodoEventoInstalar;
+    if (!evento) { instrucao.hidden = false; return; }
+    botao.disabled = true;
+    try {
+      evento.prompt();
+      const escolha = await evento.userChoice;
+      window.__sinodoEventoInstalar = null;
+      if (escolha && escolha.outcome === "accepted") mostrarInstalado();
+      else {
+        botao.hidden = true;
+        instrucao.innerHTML = "Instalação não concluída. Para baixar o SINODO: " +
+          "no <strong>Android</strong>, toque nos três pontinhos ⋮ do Chrome e " +
+          "em <strong>Instalar aplicativo</strong> (ou <strong>Adicionar à tela " +
+          "inicial</strong>). No <strong>iPhone</strong>, no Safari, toque em " +
+          "Compartilhar e em <strong>Adicionar à Tela de Início</strong>.";
+        instrucao.hidden = false;
+      }
+    } catch (_) {
+      instrucao.hidden = false;
+    } finally {
+      botao.disabled = false;
+    }
+  });
+})();
+
 /* ---------- início ---------- */
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
