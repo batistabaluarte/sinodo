@@ -38,16 +38,22 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <h1>SINODO</h1>
     <p class="subtitulo">A vida da igreja simplificada, unindo no digital a comunhão real.</p>
     <p class="explicacao">Gestão eclesiástica em um só lugar: comunidade, avisos, eventos, devocional e o cuidado com cada membro, com acesso restrito para quem a igreja autorizar.</p>
-    <p class="nota">O plano é da igreja, mensal ou anual, não por pessoa.
-      Gestão eclesiástica para a vida da igreja em um só lugar.</p>
+    <p class="nota">Comece grátis e cresça quando a igreja crescer.
+      O plano é da igreja, não por pessoa.</p>
     <div class="planos" aria-label="Planos do SINODO">
+      <article class="plano-cartao destaque">
+        <h2>Plano Grátis</h2>
+        <p><strong>Completo até 30 usuários</strong></p>
+        <p>Suporte, Pastoral e Membro, com limites de uso.</p>
+      </article>
       <article class="plano-cartao">
         <h2>Plano simples</h2>
         <p><strong>Suporte</strong></p>
       </article>
-      <article class="plano-cartao destaque">
+      <article class="plano-cartao">
         <h2>Plano completo</h2>
         <p><strong>Suporte, Pastoral e Membro</strong></p>
+        <p>Sem os limites do grátis.</p>
       </article>
     </div>
 
@@ -191,29 +197,22 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <input id="criar-senha" type="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo de 6 caracteres">
       </label>
       <div class="bloco solicitacao-teste">
-        <label class="opcao-check">
-          <input id="criar-solicitar-teste" type="checkbox">
-          <span><strong>Solicitar 7 dias de teste</strong><br>
-          A solicitação aparece para Desenvolvedor: Angel, K. aprovar, recusar
-          ou ajustar os dias e as áreas liberadas.</span>
-        </label>
-        <p class="nota">Áreas que a sua igreja quer conhecer no teste:</p>
-        <div class="areas-check">
-          <label><input type="checkbox" name="criar-teste-area" value="financeiro" checked> Suporte</label>
-          <label><input type="checkbox" name="criar-teste-area" value="administrativo" checked> Pastoral</label>
-          <label><input type="checkbox" name="criar-teste-area" value="membro" checked> Membro</label>
-        </div>
+        <p><strong>Plano Grátis completo até 30 usuários</strong><br>
+        Sua igreja já entra com Suporte, Pastoral e Membro liberados,
+        sem solicitar e sem esperar aprovação. Limites do grátis:
+        30 usuários, 2 unidades, 100 lançamentos por mês,
+        20 documentos por mês, 3 episódios de podcast guardados
+        (por link, sem travar) e 100 MB de fotos e comprovantes.
+        Mural, avisos, cultos, orações, devocional, aniversários e
+        fichas dos 30 usuários sem limite.</p>
       </div>
       <p id="criar-erro" class="erro" hidden></p>
       <button class="botao principal grande" type="submit">Criar o espaço da igreja</button>
-      <p class="nota">Você cria o espaço com login <strong>Pastoral</strong>. O acesso é liberado
-        por Desenvolvedor: Angel, K., inclusive ao aprovar a solicitação
-        de 7 dias:
-        no <strong>Plano simples</strong> entra só o Suporte;
-        no <strong>Plano completo</strong> entram Suporte,
-        Pastoral e Membro. No Plano completo, a Pastoral autoriza as pessoas:
-        Suporte para o caixa (ver, lançar ou editar), Pastoral para gerenciar e Membro
-        para a área do membro.</p>
+      <p class="nota">Você cria o espaço como pastor principal e já entra
+        no <strong>Plano Grátis</strong>. A Pastoral autoriza as pessoas:
+        Suporte para o caixa (ver, lançar ou editar), Pastoral para gerenciar
+        e Membro para a área do membro. Quando a igreja crescer além dos
+        limites, o Plano completo remove os limites.</p>
     </form>
 
     <div class="demo">
@@ -260,13 +259,20 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     e libera o acesso da igreja.</p>
   <main class="dono-conteudo">
     <h2>Igrejas e planos</h2>
-    <p class="nota">O pagamento é o <strong>plano da igreja</strong>, não por pessoa.
-      <strong>Plano simples</strong> em dia: só o Suporte entra.
-      <strong>Plano completo</strong> em dia: Suporte, Pastoral e Membro entram.
-      <strong>Teste de 7 dias</strong>: Plano completo liberado nas três áreas
-      durante o teste. Igreja vencida ou bloqueada: ninguém daquela igreja
-      entra, sem afetar as outras.</p>
+    <p class="nota">O plano é da <strong>igreja</strong>, não por pessoa.
+      <strong>Plano Grátis</strong>: completo até 30 usuários, com limites
+      de uso. <strong>Plano simples</strong> em dia: só o Suporte entra.
+      <strong>Plano completo</strong> em dia: Suporte, Pastoral e Membro
+      entram, sem os limites do grátis. Igreja vencida ou bloqueada:
+      ninguém daquela igreja entra, sem afetar as outras.</p>
     <div class="planos" aria-label="Planos do SINODO">
+      <article class="plano-cartao">
+        <h2>Plano Grátis</h2>
+        <p><strong>Completo até 30 usuários</strong></p>
+        <p class="plano-valor">R$ 0 <span>para sempre</span></p>
+        <p>2 unidades · 100 lançamentos/mês · 20 documentos/mês ·
+          3 episódios guardados · 100 MB de fotos e comprovantes</p>
+      </article>
       <article class="plano-cartao">
         <h2>Plano simples</h2>
         <p><strong>Suporte</strong></p>
@@ -283,7 +289,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 
     <div class="cartoes dono-resumo">
       <article class="cartao"><span>Igrejas</span><strong id="dono-total-igrejas">0</strong></article>
-      <article class="cartao entrada"><span>Em dia / teste</span><strong id="dono-total-em-dia">0</strong></article>
+      <article class="cartao entrada"><span>Em dia / grátis</span><strong id="dono-total-em-dia">0</strong></article>
       <article class="cartao saida"><span>Atrasadas / bloqueadas</span><strong id="dono-total-bloqueadas">0</strong></article>
     </div>
 
@@ -315,14 +321,6 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <p id="dono-redefinir-sucesso" class="nota" role="status" hidden></p>
         <button class="botao principal" type="submit">Redefinir senha do pastor</button>
       </form>
-    </section>
-
-    <section id="dono-solicitacoes-bloco" class="bloco" hidden>
-      <h3 id="dono-solicitacoes-titulo">Solicitações de 7 dias</h3>
-      <p class="nota">Igrejas que fizeram o próprio cadastro e solicitaram
-        7 dias. Aprove, recuse ou ajuste os dias e as áreas liberadas
-        antes de aprovar. Bônus de 30 dias, por exemplo, é só trocar os dias.</p>
-      <ul id="lista-dono-solicitacoes" class="lista"></ul>
     </section>
 
     <form id="form-dono-igreja" class="bloco">
@@ -362,26 +360,37 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       </div>
       <p class="nota">Ao escolher o período e a data do pagamento, o vencimento é calculado
         (mensal: 1 mês; anual: 1 ano) e pode ser ajustado antes de salvar.</p>
-      <div id="dono-teste-bloco" class="bloco teste-dono" hidden>
-        <h4>Teste liberado por Desenvolvedor: Angel, K.</h4>
-        <p class="nota">Defina por quantos dias a igreja acessa e quais áreas
-          ficam liberadas: Suporte, Pastoral e Membro, todas ou só as escolhidas.</p>
+      <div id="dono-gratis-bloco" class="bloco teste-dono" hidden>
+        <h4>Plano Grátis completo</h4>
+        <p class="nota">Suporte, Pastoral e Membro liberados dentro dos
+          limites abaixo. Mudar um número é exceção manual só desta igreja.</p>
         <div class="dois">
-          <label>Dias liberados
-            <input id="dono-teste-dias" type="number" min="1" max="3650" step="1" value="7" inputmode="numeric">
+          <label>Usuários com acesso
+            <input id="dono-gratis-usuarios" type="number" min="1" step="1" value="30" inputmode="numeric">
           </label>
-          <div class="acoes teste-atalhos">
-            <button class="botao claro" type="button" data-dono-teste-dias="7">7 dias</button>
-            <button class="botao claro" type="button" data-dono-teste-dias="30">Bônus de 30 dias</button>
-          </div>
+          <label>Unidades
+            <input id="dono-gratis-unidades" type="number" min="1" step="1" value="2" inputmode="numeric">
+          </label>
         </div>
-        <p class="nota">Áreas liberadas neste teste:</p>
-        <div class="areas-check">
-          <label><input type="checkbox" name="dono-teste-area" value="financeiro" checked> Suporte</label>
-          <label><input type="checkbox" name="dono-teste-area" value="administrativo" checked> Pastoral</label>
-          <label><input type="checkbox" name="dono-teste-area" value="membro" checked> Membro</label>
+        <div class="dois">
+          <label>Lançamentos por mês
+            <input id="dono-gratis-lancamentos" type="number" min="1" step="1" value="100" inputmode="numeric">
+          </label>
+          <label>Documentos por mês
+            <input id="dono-gratis-documentos" type="number" min="1" step="1" value="20" inputmode="numeric">
+          </label>
         </div>
-        <p id="dono-teste-nota" class="nota"></p>
+        <div class="dois">
+          <label>Episódios de podcast guardados
+            <input id="dono-gratis-podcast" type="number" min="1" step="1" value="3" inputmode="numeric">
+          </label>
+          <label>Fotos e comprovantes (MB)
+            <input id="dono-gratis-armazenamento" type="number" min="1" step="1" value="100" inputmode="numeric">
+          </label>
+        </div>
+        <p class="nota">Podcast por link, mural, avisos, cultos, orações,
+          devocional, aniversários e fichas sem limite.</p>
+        <p id="dono-gratis-nota" class="nota"></p>
       </div>
       <div id="dono-responsavel-bloco">
         <h4>Primeiro acesso da igreja (opcional)</h4>
@@ -407,7 +416,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       </div>
       <p id="dono-form-erro" class="erro" role="alert" hidden></p>
       <div class="acoes">
-        <button class="botao claro" type="button" id="dono-form-teste" aria-pressed="false">Teste de 7 dias</button>
+        <button class="botao claro" type="button" id="dono-form-gratis" aria-pressed="false">Plano Grátis</button>
         <button class="botao principal" type="submit" id="dono-form-salvar">Cadastrar igreja</button>
         <button class="botao claro" type="button" id="dono-form-cancelar" hidden>Cancelar</button>
       </div>
@@ -417,7 +426,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <input id="dono-busca" type="search" placeholder="Buscar igreja pelo nome...">
       <select id="dono-filtro-situacao" aria-label="Situação do plano">
         <option value="">Todas as situações</option>
-        <option value="teste">Teste liberado</option>
+        <option value="grátis">Plano Grátis</option>
         <option value="em dia">Em dia</option>
         <option value="vencendo">Vencendo</option>
         <option value="atrasado">Atrasado</option>
@@ -558,11 +567,12 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <div class="bloco" id="bloco-plano">
         <h3>Plano da igreja</h3>
         <p id="plano-status" class="nota"></p>
-        <p class="nota">O plano é da igreja, mensal ou anual, não por pessoa.
+        <p class="nota">O plano é da igreja, não por pessoa.
+          <strong>Plano Grátis</strong>: completo até 30 usuários, com
+          limites de uso mostrados acima.
           <strong>Plano simples</strong>: só o Suporte.
-          <strong>Plano completo</strong>:
-          Suporte, Pastoral e Membro. Quem registra o pagamento e libera ou
-          bloqueia o acesso é Desenvolvedor: Angel, K..</p>
+          <strong>Plano completo</strong>: Suporte, Pastoral e Membro,
+          sem os limites do grátis.</p>
       </div>
       <ul id="lista-usuarios" class="lista"></ul>
 
