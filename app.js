@@ -916,9 +916,8 @@ function marcarEpisodioDaSemana(igreja, episodioId) {
   (igreja.podcasts || []).forEach(e => { e.semana = e.id === episodioId; });
   return episodioDaSemana(igreja);
 }
-/* Áudios reais da igreja de exemplo (Junio, 30/12/2026): arquivos
-   publicados junto do aplicativo. O terceiro episódio fica pronto
-   para o vídeo que ele enviar. */
+/* Mídias reais da igreja de exemplo (Junio, 30/12/2026): dois
+   áudios e um vídeo com som, publicados junto do aplicativo. */
 const PODCAST_EXEMPLO_SEMANA = {
   id: "podcast-exemplo-semana", tipoMidia: "audio",
   titulo: "Êxodo significa saída (EXEMPLO)",
@@ -939,10 +938,13 @@ const PODCAST_EXEMPLO_ANTERIOR = {
 };
 const PODCAST_EXEMPLO_VIDEO = {
   id: "podcast-exemplo-antigo", tipoMidia: "video",
-  titulo: "Vídeo da igreja (EXEMPLO)",
-  descricao: "Episódio em vídeo da demonstração: assista aqui dentro "
-    + "do aplicativo, com controles e tela cheia. (EXEMPLO)",
-  audioUrl: "", videoUrl: "", arquivoNome: ""
+  titulo: "Exemplo aos fiéis (EXEMPLO)",
+  descricao: "Palavra em 1 Timóteo 4:12-15: ninguém despreze a tua "
+    + "mocidade; sê o exemplo dos fiéis na palavra, no trato, no amor, "
+    + "no espírito, na fé e na pureza. Vídeo real enviado para a "
+    + "demonstração, para assistir aqui dentro do aplicativo. (EXEMPLO)",
+  audioUrl: "", videoUrl: "podcast-exemplo-3.mp4",
+  arquivoNome: "podcast-exemplo-3.mp4"
 };
 function ehAudioDemoGerado(episodio) {
   return !!episodio && (episodio.arquivoNome === "episodio-exemplo.wav"
@@ -1019,6 +1021,9 @@ function migrarPodcastExemploSemana(igreja) {
 }
 function migrarPodcastExemploAnterior(igreja) {
   return migrarPodcastExemplo(igreja, PODCAST_EXEMPLO_ANTERIOR);
+}
+function migrarPodcastExemploVideo(igreja) {
+  return migrarPodcastExemplo(igreja, PODCAST_EXEMPLO_VIDEO);
 }
 /* Documentos da igreja (Junio, 29/12/2026): sessão só da Pastoral,
    com modelos editáveis para certificados, atas, instrumento, cartas,
@@ -1664,7 +1669,8 @@ if (typeof module !== "undefined" && module.exports) {
     ordenarEpisodios, episodiosPublicados, episodioDaSemana, episodiosAnteriores, marcarEpisodioDaSemana,
     PODCAST_EXEMPLO_SEMANA, PODCAST_EXEMPLO_ANTERIOR, PODCAST_EXEMPLO_VIDEO,
     ehAudioDemoGerado, migrarPodcastExemplo, migrarPodcastExemploSemana,
-    migrarPodcastExemploAnterior, youtubeIdPodcast, urlIncorporadaYouTube,
+    migrarPodcastExemploAnterior, migrarPodcastExemploVideo,
+    youtubeIdPodcast, urlIncorporadaYouTube,
     classificarLinkPodcast, tipoMidiaEpisodio, episodioGuardado,
     MODELOS_DOCUMENTO, modeloDocumento, montarDocumento, camposFaltandoDocumento,
     usoLogoDocumento, intensidadeMarcaDocumento, rotuloUsoLogoDocumento,

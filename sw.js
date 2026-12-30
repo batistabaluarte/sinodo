@@ -1,11 +1,12 @@
 /* SINODO: cópia leve guardada no celular, para abrir como aplicativo
    instalado e continuar abrindo sem internet. Para publicar versão
    nova, troque o número no nome do cache e envie este arquivo junto. */
-const CACHE = "sinodo-v27-2026-12-30-podcast-video";
+const CACHE = "sinodo-v28-2026-12-30-podcast-exemplo-video";
 const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "config.js",
   "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
   "apple-touch-icon.png", "manifest.webmanifest",
-  "podcast-exemplo-1.mp3", "podcast-exemplo-2.mp3"];
+  "podcast-exemplo-1.mp3", "podcast-exemplo-2.mp3",
+  "podcast-exemplo-3.mp4"];
 self.addEventListener("install", e => {
   /* Sem skipWaiting automático: a versão nova fica aguardando e o
      aplicativo mostra o balão "Nova versão disponível". Só ativa
