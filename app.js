@@ -129,6 +129,9 @@ function usoArmazenamentoMB(igreja, dados) {
   });
   ((igreja && igreja.podcasts) || []).forEach(e => {
     bytes += bytesImagemGuardada(e.capa);
+    if (e.audioId || e.audioCaminho || e.videoId || e.videoCaminho) {
+      bytes += Number(e.arquivoTamanho) || 0;
+    }
   });
   (fonte.lancamentos || []).filter(l => l.igrejaId === id)
     .forEach(l => { bytes += bytesImagemGuardada(l.comprovante); });
@@ -152,7 +155,7 @@ function usoPlanoGratis(igreja, dados, hoje) {
       && doMesRef(d.dataEmissao || d.emitidoEm)).length,
     unidades: ((igreja && igreja.unidades) || []).length,
     podcastEpisodios: ((igreja && igreja.podcasts) || []).filter(e =>
-      e.audioId || e.audioCaminho).length,
+      e.audioId || e.audioCaminho || e.videoId || e.videoCaminho).length,
     armazenamentoMB: Math.round(usoArmazenamentoMB(igreja, fonte) * 10) / 10
   };
 }
@@ -913,6 +916,110 @@ function marcarEpisodioDaSemana(igreja, episodioId) {
   (igreja.podcasts || []).forEach(e => { e.semana = e.id === episodioId; });
   return episodioDaSemana(igreja);
 }
+/* Áudios reais da igreja de exemplo (Junio, 30/12/2026): arquivos
+   publicados junto do aplicativo. O terceiro episódio fica pronto
+   para o vídeo que ele enviar. */
+const PODCAST_EXEMPLO_SEMANA = {
+  id: "podcast-exemplo-semana", tipoMidia: "audio",
+  titulo: "Êxodo significa saída (EXEMPLO)",
+  descricao: "Graça e Paz! Êxodo significa saída: Deus tem uma palavra "
+    + "de saída para a sua vida, para sair da dor e da situação "
+    + "problemática. Áudio real enviado para a demonstração. (EXEMPLO)",
+  audioUrl: "podcast-exemplo-1.mp3", videoUrl: "",
+  arquivoNome: "podcast-exemplo-1.mp3"
+};
+const PODCAST_EXEMPLO_ANTERIOR = {
+  id: "podcast-exemplo-anterior", tipoMidia: "audio",
+  titulo: "Gratidão pelo aniversário da igreja (EXEMPLO)",
+  descricao: "Graça e Paz! Uma palavra de gratidão pelo aniversário "
+    + "da igreja, em devocional de teste mostrando a funcionalidade "
+    + "do podcast. Áudio real enviado para a demonstração. (EXEMPLO)",
+  audioUrl: "podcast-exemplo-2.mp3", videoUrl: "",
+  arquivoNome: "podcast-exemplo-2.mp3"
+};
+const PODCAST_EXEMPLO_VIDEO = {
+  id: "podcast-exemplo-antigo", tipoMidia: "video",
+  titulo: "Vídeo da igreja (EXEMPLO)",
+  descricao: "Episódio em vídeo da demonstração: assista aqui dentro "
+    + "do aplicativo, com controles e tela cheia. (EXEMPLO)",
+  audioUrl: "", videoUrl: "", arquivoNome: ""
+};
+function ehAudioDemoGerado(episodio) {
+  return !!episodio && (episodio.arquivoNome === "episodio-exemplo.wav"
+    || String(episodio.audioUrl || "").startsWith("data:audio/wav"));
+}
+/* Episódio pode ser áudio ou vídeo (Junio, 30/12/2026): arquivo do
+   aparelho, link direto MP4/WebM ou YouTube incorporado. */
+function youtubeIdPodcast(url) {
+  const texto = String(url || "").trim();
+  const padroes = [
+    /(?:youtube\.com\/(?:watch\?[^#]*\bv=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/,
+    /youtube-nocookie\.com\/embed\/([A-Za-z0-9_-]{6,})/
+  ];
+  for (const padrao of padroes) {
+    const achou = texto.match(padrao);
+    if (achou) return achou[1];
+  }
+  return "";
+}
+function urlIncorporadaYouTube(url) {
+  const id = youtubeIdPodcast(url);
+  return id ? "https://www.youtube-nocookie.com/embed/" + id + "?rel=0" : "";
+}
+function classificarLinkPodcast(link) {
+  const texto = String(link || "").trim();
+  if (youtubeIdPodcast(texto)) return { tipoMidia: "video", youtube: true };
+  if (/\.(mp4|webm|mov)(\?|#|$)/i.test(texto)) {
+    return { tipoMidia: "video", youtube: false };
+  }
+  if (/\.(mp3|m4a|wav|ogg|opus)(\?|#|$)/i.test(texto)) {
+    return { tipoMidia: "audio", youtube: false };
+  }
+  return { tipoMidia: "", youtube: false };
+}
+function tipoMidiaEpisodio(episodio) {
+  if (!episodio) return "audio";
+  if (episodio.tipoMidia === "video" || episodio.tipoMidia === "audio") {
+    return episodio.tipoMidia;
+  }
+  if (episodio.videoUrl || episodio.videoCaminho || episodio.videoId) return "video";
+  const link = classificarLinkPodcast(episodio.audioUrl || "");
+  if (link.tipoMidia) return link.tipoMidia;
+  if (/\.(mp4|webm|mov)$/i.test(episodio.arquivoNome || "")) return "video";
+  return "audio";
+}
+function episodioGuardado(episodio) {
+  return !!(episodio && (episodio.audioId || episodio.audioCaminho
+    || episodio.videoId || episodio.videoCaminho));
+}
+/* Migra a demo já semeada neste aparelho: só troca o episódio de
+   exemplo quando ele ainda está com o áudio gerado de demonstração
+   (ou sem mídia, nas versões antigas). Mídia que o visitante colocou,
+   episódio que ele trocou de semana e os outros episódios ficam
+   exatamente como estão. */
+function migrarPodcastExemplo(igreja, modelo) {
+  if (!igreja || (igreja.id && igreja.id !== "igreja-exemplo")) return false;
+  const episodio = (igreja.podcasts || []).find(e => e.id === modelo.id);
+  if (!episodio || episodioGuardado(episodio)) return false;
+  const semMidia = !episodio.audioUrl && !episodio.videoUrl
+    && (!episodio.arquivoNome || episodio.arquivoNome === "episodio-exemplo.wav");
+  if (!ehAudioDemoGerado(episodio) && !semMidia) return false;
+  episodio.titulo = modelo.titulo;
+  episodio.descricao = modelo.descricao;
+  episodio.tipoMidia = modelo.tipoMidia;
+  episodio.audioUrl = modelo.audioUrl || "";
+  episodio.videoUrl = modelo.videoUrl || "";
+  episodio.audioId = ""; episodio.videoId = "";
+  episodio.arquivoNome = modelo.arquivoNome || "";
+  episodio.exemplo = true;
+  return true;
+}
+function migrarPodcastExemploSemana(igreja) {
+  return migrarPodcastExemplo(igreja, PODCAST_EXEMPLO_SEMANA);
+}
+function migrarPodcastExemploAnterior(igreja) {
+  return migrarPodcastExemplo(igreja, PODCAST_EXEMPLO_ANTERIOR);
+}
 /* Documentos da igreja (Junio, 29/12/2026): sessão só da Pastoral,
    com modelos editáveis para certificados, atas, instrumento, cartas,
    declarações, ofício e convite oficial. Texto curto e direto, sem
@@ -1555,6 +1662,10 @@ if (typeof module !== "undefined" && module.exports) {
     unificarHorariosIgreja, ordenarCultos, textoHorariosCultos,
     enderecoEncontro, semAcento, buscar,
     ordenarEpisodios, episodiosPublicados, episodioDaSemana, episodiosAnteriores, marcarEpisodioDaSemana,
+    PODCAST_EXEMPLO_SEMANA, PODCAST_EXEMPLO_ANTERIOR, PODCAST_EXEMPLO_VIDEO,
+    ehAudioDemoGerado, migrarPodcastExemplo, migrarPodcastExemploSemana,
+    migrarPodcastExemploAnterior, youtubeIdPodcast, urlIncorporadaYouTube,
+    classificarLinkPodcast, tipoMidiaEpisodio, episodioGuardado,
     MODELOS_DOCUMENTO, modeloDocumento, montarDocumento, camposFaltandoDocumento,
     usoLogoDocumento, intensidadeMarcaDocumento, rotuloUsoLogoDocumento,
     LAYOUTS_DOCUMENTO, ARABESCOS_DOCUMENTO, layoutDocumento, arabescoDocumento,
@@ -1674,7 +1785,8 @@ function padroesIgreja(igreja) {
       criadoEm: igreja.devocional.data || "" }];
   }
   sincronizarDevocionalLegado(igreja);
-  igreja.podcast = igreja.podcast || { titulo: "", descricao: "", audioUrl: "", data: "" };
+  igreja.podcast = igreja.podcast || { titulo: "", descricao: "", audioUrl: "",
+    videoUrl: "", tipoMidia: "audio", data: "" };
   igreja.podcasts = Array.isArray(igreja.podcasts) ? igreja.podcasts : [];
   if (typeof igreja.documentoLogo !== "string") igreja.documentoLogo = "";
   if (typeof igreja.documentoImagem !== "string") igreja.documentoImagem = "";
@@ -1683,7 +1795,10 @@ function padroesIgreja(igreja) {
   if (!igreja.podcasts.length && igreja.podcast.titulo) {
     igreja.podcasts = [{ id: "podcast-legado-" + igreja.id, titulo: igreja.podcast.titulo,
       descricao: igreja.podcast.descricao || "", data: igreja.podcast.data || "",
-      audioUrl: igreja.podcast.audioUrl || "", audioId: "", arquivoNome: "", capa: "",
+      tipoMidia: igreja.podcast.tipoMidia || "audio",
+      audioUrl: igreja.podcast.audioUrl || "",
+      videoUrl: igreja.podcast.videoUrl || "",
+      audioId: "", videoId: "", arquivoNome: "", capa: "",
       publicado: true, semana: true, criadoEm: igreja.podcast.data || "" }];
   }
   sincronizarPodcastLegado(igreja);
@@ -1701,8 +1816,11 @@ function sincronizarPodcastLegado(igreja) {
   const semana = episodioDaSemana(igreja);
   igreja.podcast = semana
     ? { titulo: semana.titulo || "", descricao: semana.descricao || "",
-        audioUrl: semana.audioUrl || "", data: semana.data || "" }
-    : { titulo: "", descricao: "", audioUrl: "", data: "" };
+        tipoMidia: tipoMidiaEpisodio(semana),
+        audioUrl: semana.audioUrl || "", videoUrl: semana.videoUrl || "",
+        data: semana.data || "" }
+    : { titulo: "", descricao: "", tipoMidia: "audio",
+        audioUrl: "", videoUrl: "", data: "" };
   return igreja.podcast;
 }
 
@@ -1713,23 +1831,6 @@ function sincronizarPodcastLegado(igreja) {
    igreja real da sessão. Ao clicar em Conhecer, o visitante entra
    direto como Pastor Exemplo (principal) e troca de área para testar
    Pastoral, Suporte e Membro sem senha visível. */
-function audioExemploDemo() {
-  const taxa = 8000, amostras = taxa / 2;
-  const bytes = new Uint8Array(44 + amostras);
-  const v = new DataView(bytes.buffer);
-  const txt = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
-  txt(0, "RIFF"); v.setUint32(4, 36 + amostras, true); txt(8, "WAVEfmt ");
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, taxa, true); v.setUint32(28, taxa, true);
-  v.setUint16(32, 1, true); v.setUint16(34, 8, true); txt(36, "data");
-  v.setUint32(40, amostras, true);
-  for (let i = 0; i < amostras; i++) {
-    bytes[44 + i] = 128 + Math.round(Math.sin(i / 14) * 42);
-  }
-  let bin = "";
-  bytes.forEach(b => { bin += String.fromCharCode(b); });
-  return "data:audio/wav;base64," + btoa(bin);
-}
 function semearDemoCompleta(estado, datas) {
   const { hoje, iso, amanha, emDias } = datas;
   const igreja = estado.igrejas.find(i => i.id === "igreja-exemplo");
@@ -1955,26 +2056,26 @@ function semearDemoCompleta(estado, datas) {
   });
   sincronizarDevocionalLegado(igreja);
 
-  const audioDemo = audioExemploDemo();
   const podcastsDemo = [
-    ["podcast-exemplo-semana", "Episódio da semana (EXEMPLO)", iso(hoje), true,
-      "Uma palavra para fortalecer a sua fé durante a semana. Áudio curto de demonstração. (EXEMPLO)"],
-    ["podcast-exemplo-anterior", "Episódio anterior (EXEMPLO)", emDias(-7), false,
-      "Episódio da semana passada, para conhecer a lista de anteriores. (EXEMPLO)"],
-    ["podcast-exemplo-antigo", "Família firmada na Palavra (EXEMPLO)", emDias(-14), false,
-      "Episódio mais antigo da demonstração. (EXEMPLO)"]
+    [PODCAST_EXEMPLO_SEMANA, iso(hoje), true],
+    [PODCAST_EXEMPLO_ANTERIOR, emDias(-7), false],
+    [PODCAST_EXEMPLO_VIDEO, emDias(-14), false]
   ];
   igreja.podcasts = Array.isArray(igreja.podcasts) ? igreja.podcasts : [];
-  podcastsDemo.forEach(([id, titulo, data, semana, descricao]) => {
-    let episodio = igreja.podcasts.find(e => e.id === id);
+  podcastsDemo.forEach(([modelo, data, semana]) => {
+    let episodio = igreja.podcasts.find(e => e.id === modelo.id);
     if (!episodio) {
-      episodio = { id, titulo, descricao, data, audioUrl: audioDemo, audioId: "",
-        arquivoNome: "episodio-exemplo.wav", capa: fotoExemplo("Podcast", "#12294d", "#5b3a12"),
+      episodio = { id: modelo.id, titulo: modelo.titulo,
+        descricao: modelo.descricao, data, tipoMidia: modelo.tipoMidia,
+        audioUrl: modelo.audioUrl || "", videoUrl: modelo.videoUrl || "",
+        audioId: "", videoId: "", arquivoNome: modelo.arquivoNome || "",
+        capa: fotoExemplo("Podcast", "#12294d", "#5b3a12"),
         publicado: true, semana, criadoEm: data, exemplo: true };
       igreja.podcasts.push(episodio);
-    } else if (!episodio.audioUrl && !episodio.audioId) {
-      episodio.audioUrl = audioDemo;
-      episodio.arquivoNome = episodio.arquivoNome || "episodio-exemplo.wav";
+    } else {
+      /* Demo já semeada com o áudio gerado: migra para a mídia real
+         sem tocar em mídia do visitante nem nos outros episódios. */
+      migrarPodcastExemplo(igreja, modelo);
     }
   });
   sincronizarPodcastLegado(igreja);
@@ -2109,17 +2210,20 @@ function conteudoExemplo(estado) {
       texto: "Graça e Paz! Uma coisa peço ao Senhor: habitar na casa do Senhor todos os dias da minha vida. "
         + "Comece o dia buscando a presença de Deus antes de qualquer outra coisa. FIQUE NA FÉ (EXEMPLO)" };
     if (!igreja.podcast.titulo) igreja.podcast = { data: iso(hoje),
-      titulo: "Episódio da semana (EXEMPLO)",
-      descricao: "Uma palavra para fortalecer a sua fé durante a semana. A área Pastoral envia o áudio do episódio na tela Podcast. (EXEMPLO)",
-      audioUrl: "" };
+      titulo: PODCAST_EXEMPLO_SEMANA.titulo,
+      descricao: PODCAST_EXEMPLO_SEMANA.descricao,
+      audioUrl: PODCAST_EXEMPLO_SEMANA.audioUrl };
     padroesIgreja(igreja);
     if (!igreja.podcastExemplosSemeados) {
       igreja.podcastExemplosSemeados = true;
       if (!igreja.podcasts.some(e => e.id === "podcast-exemplo-anterior")) {
-        igreja.podcasts.push({ id: "podcast-exemplo-anterior",
-          titulo: "Episódio anterior (EXEMPLO)",
-          descricao: "Episódio da semana passada, para conhecer a lista de anteriores. (EXEMPLO)",
-          data: emDias(-7), audioUrl: "", audioId: "", arquivoNome: "", capa: "",
+        igreja.podcasts.push({ id: PODCAST_EXEMPLO_ANTERIOR.id,
+          titulo: PODCAST_EXEMPLO_ANTERIOR.titulo,
+          descricao: PODCAST_EXEMPLO_ANTERIOR.descricao,
+          data: emDias(-7), tipoMidia: "audio",
+          audioUrl: PODCAST_EXEMPLO_ANTERIOR.audioUrl, videoUrl: "",
+          audioId: "", videoId: "",
+          arquivoNome: PODCAST_EXEMPLO_ANTERIOR.arquivoNome, capa: "",
           publicado: true, semana: false, criadoEm: emDias(-7), exemplo: true });
       }
     }
@@ -2503,9 +2607,13 @@ async function carregarDadosReais(areaPedida) {
     autor: d.autor_nome || "", publicado: d.publicado !== false,
     criadoEm: d.criado_em || "" }));
   igreja.podcasts = podcasts.map(p => ({ id: p.id, titulo: p.titulo,
-    descricao: p.descricao || "", data: p.data, audioUrl: p.audio_url || "",
-    audioCaminho: p.audio_caminho || "", audioId: "",
-    arquivoNome: p.arquivo_nome || "", capa: p.capa || "",
+    descricao: p.descricao || "", data: p.data,
+    tipoMidia: p.tipo_midia || "audio",
+    audioUrl: p.audio_url || "", videoUrl: p.video_url || "",
+    audioCaminho: p.audio_caminho || "", videoCaminho: p.video_caminho || "",
+    audioId: "", videoId: "",
+    arquivoNome: p.arquivo_nome || "", arquivoTamanho: p.arquivo_tamanho || 0,
+    capa: p.capa || "",
     publicado: p.publicado !== false, semana: !!p.semana,
     criadoEm: p.criado_em || "", exemplo: false }));
   padroesIgreja(igreja);
@@ -2633,8 +2741,12 @@ function gerarLinhasRemotas(igrejaId, usuarioRemoto) {
   tabelas.sinodo_podcasts = publicador ? ((igreja && igreja.podcasts) || [])
     .filter(p => !p.exemplo).map(p => ({ id: p.id, igreja_id: igrejaId,
       titulo: p.titulo, descricao: p.descricao || null, data: p.data,
-      audio_url: p.audioUrl || null, audio_caminho: p.audioCaminho || null,
-      arquivo_nome: p.arquivoNome || null, capa: p.capa || null,
+      tipo_midia: tipoMidiaEpisodio(p),
+      audio_url: p.audioUrl || null, video_url: p.videoUrl || null,
+      audio_caminho: p.audioCaminho || null,
+      video_caminho: p.videoCaminho || null,
+      arquivo_nome: p.arquivoNome || null,
+      arquivo_tamanho: p.arquivoTamanho || null, capa: p.capa || null,
       publicado: p.publicado !== false, semana: !!p.semana })) : [];
   tabelas.sinodo_documentos = gerenciador
     ? daIgrejaReal(estado.documentos).map(d => ({
@@ -4484,38 +4596,59 @@ const lerAudioPodcast = id =>
   transacaoAudio("readonly", loja => loja.get(id));
 const apagarAudioPodcast = id =>
   transacaoAudio("readwrite", loja => loja.delete(id)).catch(() => {});
-async function fonteAudioEpisodio(episodio) {
+async function fonteMidiaEpisodio(episodio) {
   if (!episodio) return "";
-  if (episodio.audioUrl) return episodio.audioUrl;
-  if (MODO_REAL && episodio.audioCaminho) {
-    if (urlsAudioPodcast.has(episodio.audioCaminho)) {
-      return urlsAudioPodcast.get(episodio.audioCaminho);
-    }
+  const url = episodio.videoUrl || episodio.audioUrl || "";
+  if (url && !youtubeIdPodcast(url)) return url;
+  const caminho = episodio.videoCaminho || episodio.audioCaminho || "";
+  if (MODO_REAL && caminho) {
+    if (urlsAudioPodcast.has(caminho)) return urlsAudioPodcast.get(caminho);
     try {
       const assinado = await apiReal(
-        "/storage/v1/object/sign/sinodo-podcast/" + episodio.audioCaminho,
+        "/storage/v1/object/sign/sinodo-podcast/" + caminho,
         { method: "POST", body: JSON.stringify({ expiresIn: 3600 }) });
-      const url = CFG_SINODO.supabaseUrl + "/storage/v1"
+      const assinada = CFG_SINODO.supabaseUrl + "/storage/v1"
         + (assinado.signedURL || assinado.signedUrl || "");
-      urlsAudioPodcast.set(episodio.audioCaminho, url);
-      return url;
+      urlsAudioPodcast.set(caminho, assinada);
+      return assinada;
     } catch (_) { return ""; }
   }
-  if (!episodio.audioId) return "";
-  if (urlsAudioPodcast.has(episodio.audioId)) return urlsAudioPodcast.get(episodio.audioId);
-  const arquivo = await lerAudioPodcast(episodio.audioId).catch(() => null);
+  const idLocal = episodio.videoId || episodio.audioId || "";
+  if (!idLocal) return "";
+  if (urlsAudioPodcast.has(idLocal)) return urlsAudioPodcast.get(idLocal);
+  const arquivo = await lerAudioPodcast(idLocal).catch(() => null);
   if (!arquivo) return "";
-  const url = URL.createObjectURL(arquivo);
-  urlsAudioPodcast.set(episodio.audioId, url);
-  return url;
+  const blob = URL.createObjectURL(arquivo);
+  urlsAudioPodcast.set(idLocal, blob);
+  return blob;
 }
-async function ligarAudiosPodcast(seq) {
-  const elementos = document.querySelectorAll("audio[data-audio-episodio]");
+const fonteAudioEpisodio = fonteMidiaEpisodio;
+function htmlPlayerEpisodio(episodio) {
+  const tipo = tipoMidiaEpisodio(episodio);
+  const incorporado = urlIncorporadaYouTube(
+    episodio.videoUrl || episodio.audioUrl || "");
+  if (incorporado) {
+    return `<div class="youtube-podcast"><iframe src="${esc(incorporado)}"
+      title="${esc(episodio.titulo)}" loading="lazy"
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+      allowfullscreen></iframe></div>`;
+  }
+  if (tipo === "video") {
+    return `<video controls playsinline preload="metadata"
+      data-midia-episodio="${episodio.id}" hidden></video>
+      <p class="nota" data-sem-audio>O vídeo deste episódio ainda não foi colocado pela área Pastoral.</p>`;
+  }
+  return `<audio controls preload="metadata"
+    data-midia-episodio="${episodio.id}" data-audio-episodio="${episodio.id}" hidden></audio>
+    <p class="nota" data-sem-audio>O áudio deste episódio ainda não foi colocado pela área Pastoral.</p>`;
+}
+async function ligarMidiasPodcast(seq) {
+  const elementos = document.querySelectorAll("[data-midia-episodio]");
   for (const elemento of elementos) {
     const igreja = igrejaAtual(); if (!igreja) return;
     const episodio = (igreja.podcasts || [])
-      .find(e => e.id === elemento.dataset.audioEpisodio);
-    const fonte = await fonteAudioEpisodio(episodio);
+      .find(e => e.id === elemento.dataset.midiaEpisodio);
+    const fonte = await fonteMidiaEpisodio(episodio);
     if (seq !== desenhoPodcastSeq) return;
     if (fonte) {
       if (elemento.getAttribute("src") !== fonte) elemento.src = fonte;
@@ -4526,6 +4659,7 @@ async function ligarAudiosPodcast(seq) {
     }
   }
 }
+const ligarAudiosPodcast = ligarMidiasPodcast;
 function itemEpisodio(episodio, pastoral) {
   const semana = episodioDaSemana(igrejaAtual());
   const ehSemana = semana && semana.id === episodio.id;
@@ -4538,8 +4672,7 @@ function itemEpisodio(episodio, pastoral) {
       <div class="detalhe">${episodio.data ? dataBR(episodio.data) : ""}
         ${episodio.descricao ? "<br>" + esc(episodio.descricao) : ""}
         ${pastoral && episodio.arquivoNome ? "<br>Arquivo: " + esc(episodio.arquivoNome) : ""}</div>
-      <audio controls preload="metadata" data-audio-episodio="${episodio.id}" hidden></audio>
-      <p class="nota" data-sem-audio>O áudio deste episódio ainda não foi colocado pela área Pastoral.</p>
+      ${htmlPlayerEpisodio(episodio)}
     </div>
     ${pastoral ? `<div class="item-acoes">
       ${ehSemana ? "" : `<button type="button" data-podcast-semana="${episodio.id}">Tornar episódio da semana</button>`}
@@ -4561,19 +4694,37 @@ function desenharPodcast() {
   const capa = $("podcast-capa");
   capa.hidden = !(semana && semana.capa);
   if (semana && semana.capa) capa.src = semana.capa; else capa.removeAttribute("src");
-  const audio = $("podcast-audio");
+  const audio = $("podcast-audio"), video = $("podcast-video"),
+    youtube = $("podcast-youtube");
+  [audio, video].forEach(el => {
+    delete el.dataset.midiaEpisodio; delete el.dataset.audioEpisodio;
+    el.removeAttribute("src"); el.hidden = true;
+  });
+  youtube.innerHTML = ""; youtube.hidden = true;
   if (semana) {
-    audio.dataset.audioEpisodio = semana.id;
-    audio.hidden = true;
-    $("podcast-sem-audio").textContent =
-      "O áudio deste episódio ainda não foi colocado pela área Pastoral.";
-    $("podcast-sem-audio").hidden = false;
+    const incorporado = urlIncorporadaYouTube(
+      semana.videoUrl || semana.audioUrl || "");
+    if (incorporado) {
+      youtube.innerHTML = `<iframe src="${esc(incorporado)}"
+        title="${esc(semana.titulo)}" loading="lazy"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        allowfullscreen></iframe>`;
+      youtube.hidden = false;
+      $("podcast-sem-audio").hidden = true;
+    } else {
+      const player = tipoMidiaEpisodio(semana) === "video" ? video : audio;
+      player.dataset.midiaEpisodio = semana.id;
+      player.dataset.audioEpisodio = semana.id;
+      player.hidden = true;
+      $("podcast-sem-audio").textContent = tipoMidiaEpisodio(semana) === "video"
+        ? "O vídeo deste episódio ainda não foi colocado pela área Pastoral."
+        : "O áudio deste episódio ainda não foi colocado pela área Pastoral.";
+      $("podcast-sem-audio").hidden = false;
+    }
   } else {
-    delete audio.dataset.audioEpisodio;
-    audio.removeAttribute("src"); audio.hidden = true;
     $("podcast-sem-audio").hidden = false;
     $("podcast-sem-audio").textContent =
-      "Nenhum episódio publicado ainda. A área Pastoral envia o áudio nesta tela.";
+      "Nenhum episódio publicado ainda. A área Pastoral envia o áudio ou o vídeo nesta tela.";
   }
   const anteriores = episodiosAnteriores(igreja);
   $("lista-podcast-anteriores").innerHTML =
@@ -4583,15 +4734,45 @@ function desenharPodcast() {
   $("lista-podcast-pastoral").innerHTML =
     enviados.map(e => itemEpisodio(e, true)).join("");
   $("podcast-pastoral-vazio").hidden = enviados.length > 0;
-  ligarAudiosPodcast(seq);
+  ligarMidiasPodcast(seq);
 }
 let previaAudioUrl = "", previaCapaUrl = "";
+function tipoArquivoPodcast(arquivo) {
+  if (!arquivo) return "";
+  if (/^video\//.test(arquivo.type || "")
+      || /\.(mp4|webm|mov)$/i.test(arquivo.name || "")) return "video";
+  if (/^audio\//.test(arquivo.type || "")
+      || /\.(mp3|m4a|wav|ogg|opus)$/i.test(arquivo.name || "")) return "audio";
+  return "";
+}
+function mostrarPreviaPodcast(fonte, nome, tipoMidia) {
+  const audio = $("podcast-previa-audio"), video = $("podcast-previa-video"),
+    youtube = $("podcast-previa-youtube");
+  audio.hidden = true; video.hidden = true;
+  youtube.innerHTML = ""; youtube.hidden = true;
+  audio.removeAttribute("src"); video.removeAttribute("src");
+  const incorporado = urlIncorporadaYouTube(fonte);
+  if (incorporado) {
+    youtube.innerHTML = `<iframe src="${esc(incorporado)}" title="Prévia do vídeo"
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+      allowfullscreen></iframe>`;
+    youtube.hidden = false;
+  } else if (tipoMidia === "video") {
+    video.src = fonte; video.hidden = false;
+  } else {
+    audio.src = fonte; audio.hidden = false;
+  }
+  $("podcast-previa-nome").textContent = nome;
+  $("podcast-previa-bloco").hidden = false;
+}
 function limparPreviaPodcast() {
   if (previaAudioUrl) URL.revokeObjectURL(previaAudioUrl);
   if (previaCapaUrl) URL.revokeObjectURL(previaCapaUrl);
   previaAudioUrl = ""; previaCapaUrl = "";
   $("podcast-previa-bloco").hidden = true;
   $("podcast-previa-audio").removeAttribute("src");
+  $("podcast-previa-video").removeAttribute("src");
+  $("podcast-previa-youtube").innerHTML = "";
   $("podcast-capa-previa").hidden = true;
   $("podcast-capa-previa").removeAttribute("src");
 }
@@ -4601,16 +4782,15 @@ $("podcast-novo-audio").addEventListener("change", () => {
   previaAudioUrl = "";
   if (!arquivo) { $("podcast-previa-bloco").hidden = true; return; }
   previaAudioUrl = URL.createObjectURL(arquivo);
-  $("podcast-previa-audio").src = previaAudioUrl;
-  $("podcast-previa-nome").textContent = arquivo.name;
-  $("podcast-previa-bloco").hidden = false;
+  mostrarPreviaPodcast(previaAudioUrl, arquivo.name,
+    tipoArquivoPodcast(arquivo) || "audio");
 });
 $("podcast-novo-link").addEventListener("input", () => {
   const link = $("podcast-novo-link").value.trim();
   if (!link || $("podcast-novo-audio").files[0]) return;
-  $("podcast-previa-audio").src = link;
-  $("podcast-previa-nome").textContent = link;
-  $("podcast-previa-bloco").hidden = false;
+  const classe = classificarLinkPodcast(link);
+  if (!classe.tipoMidia) { $("podcast-previa-bloco").hidden = true; return; }
+  mostrarPreviaPodcast(link, link, classe.tipoMidia);
 });
 $("podcast-novo-capa").addEventListener("change", () => {
   const arquivo = $("podcast-novo-capa").files[0];
@@ -4654,32 +4834,41 @@ $("form-podcast").addEventListener("submit", async ev => {
   const link = $("podcast-novo-link").value.trim();
   if (!titulo) { erro("Informe o título do episódio."); return; }
   if (!arquivo && !link) {
-    erro("Escolha o áudio do aparelho ou informe o link do áudio."); return;
+    erro("Escolha o áudio ou o vídeo do aparelho, ou informe o link do episódio."); return;
+  }
+  const tipoMidia = arquivo ? tipoArquivoPodcast(arquivo)
+    : classificarLinkPodcast(link).tipoMidia;
+  if (!tipoMidia) {
+    erro(arquivo
+      ? "Esse arquivo não parece áudio nem vídeo. Escolha MP3, M4A, WAV, OGG, MP4 ou WebM."
+      : "Esse link não foi reconhecido. Use link direto MP3, MP4, WebM ou link do YouTube.");
+    return;
   }
   if (arquivo) {
     const limitePod = verificarLimiteGratis(igreja, "podcastEpisodios",
       estado, hojeISO());
     if (!limitePod.ok) { erro(limitePod.mensagem); return; }
   }
-  if (arquivo && !/^audio\//.test(arquivo.type || "")
-      && !/\.(mp3|m4a|wav|ogg)$/i.test(arquivo.name)) {
-    erro("Esse arquivo não parece um áudio. Escolha um MP3, M4A, WAV ou OGG."); return;
-  }
   const botao = $("botao-publicar-podcast");
   botao.disabled = true; botao.textContent = "Publicando...";
   const episodio = { id: uid(), titulo,
     descricao: $("podcast-novo-descricao").value.trim(),
     data: $("podcast-novo-data").value || hojeISO(),
-    audioUrl: arquivo ? "" : link,
-    audioId: arquivo ? uid() : "",
+    tipoMidia,
+    audioUrl: !arquivo && tipoMidia === "audio" ? link : "",
+    videoUrl: !arquivo && tipoMidia === "video" ? link : "",
+    audioId: arquivo && tipoMidia === "audio" ? uid() : "",
+    videoId: arquivo && tipoMidia === "video" ? uid() : "",
     arquivoNome: arquivo ? arquivo.name : "",
+    arquivoTamanho: arquivo ? arquivo.size : 0,
     capa: await lerCapaPodcast($("podcast-novo-capa").files[0] || null),
     publicado: true, semana: $("podcast-novo-semana").checked,
     criadoEm: new Date().toISOString(), exemplo: false };
-  if (episodio.capa) {
+  const mbNovo = ((arquivo ? arquivo.size : 0)
+    + bytesImagemGuardada(episodio.capa)) / (1024 * 1024);
+  if (mbNovo > 0) {
     const limiteCapa = verificarLimiteGratis(igreja, "armazenamentoMB",
-      estado, hojeISO(),
-      bytesImagemGuardada(episodio.capa) / (1024 * 1024) || 0.000001);
+      estado, hojeISO(), mbNovo || 0.000001);
     if (!limiteCapa.ok) {
       botao.disabled = false; botao.textContent = "Publicar para os membros";
       erro(limiteCapa.mensagem);
@@ -4688,20 +4877,26 @@ $("form-podcast").addEventListener("submit", async ev => {
   }
   try {
     if (arquivo && MODO_REAL && igreja.id === igrejaRealId) {
-      const extensao = (arquivo.name.split(".").pop() || "mp3").toLowerCase();
-      episodio.audioCaminho = igreja.id + "/" + episodio.id + "." + extensao;
-      episodio.audioId = "";
-      await apiReal("/storage/v1/object/sinodo-podcast/" + episodio.audioCaminho,
+      const extensao = (arquivo.name.split(".").pop()
+        || (tipoMidia === "video" ? "mp4" : "mp3")).toLowerCase();
+      const caminho = igreja.id + "/" + episodio.id + "." + extensao;
+      if (tipoMidia === "video") episodio.videoCaminho = caminho;
+      else episodio.audioCaminho = caminho;
+      episodio.audioId = ""; episodio.videoId = "";
+      await apiReal("/storage/v1/object/sinodo-podcast/" + caminho,
         { method: "POST",
-          headers: { "Content-Type": arquivo.type || "audio/mpeg",
+          headers: { "Content-Type": arquivo.type
+              || (tipoMidia === "video" ? "video/mp4" : "audio/mpeg"),
             "x-upsert": "true" },
           body: arquivo });
-    } else if (arquivo) await guardarAudioPodcast(episodio.audioId, arquivo);
+    } else if (arquivo) {
+      await guardarAudioPodcast(episodio.videoId || episodio.audioId, arquivo);
+    }
   } catch (_) {
     botao.disabled = false; botao.textContent = "Publicar para os membros";
     erro(MODO_REAL && igreja.id === igrejaRealId
-      ? "Não consegui enviar o áudio para o banco agora. Confira a internet e tente de novo."
-      : "Não consegui guardar o áudio neste aparelho. "
+      ? "Não consegui enviar o episódio para o banco agora. Confira a internet e tente de novo."
+      : "Não consegui guardar o episódio neste aparelho. "
         + "Pode ser falta de espaço. Tente um arquivo menor.");
     return;
   }
@@ -4715,7 +4910,9 @@ $("form-podcast").addEventListener("submit", async ev => {
   if (!salvar()) {
     igreja.podcasts = igreja.podcasts.filter(e => e.id !== episodio.id);
     sincronizarPodcastLegado(igreja);
-    if (episodio.audioId) apagarAudioPodcast(episodio.audioId);
+    if (episodio.audioId || episodio.videoId) {
+      apagarAudioPodcast(episodio.videoId || episodio.audioId);
+    }
     botao.disabled = false; botao.textContent = "Publicar para os membros";
     erro("Não consegui guardar o episódio neste aparelho. Tente de novo.");
     return;
@@ -4755,15 +4952,17 @@ $("lista-podcast-pastoral").addEventListener("click", async ev => {
     }
     sincronizarPodcastLegado(igreja);
     salvar();
-    if (episodio.audioId) {
-      const url = urlsAudioPodcast.get(episodio.audioId);
-      if (url) { URL.revokeObjectURL(url); urlsAudioPodcast.delete(episodio.audioId); }
-      await apagarAudioPodcast(episodio.audioId);
+    const idLocal = episodio.videoId || episodio.audioId;
+    if (idLocal) {
+      const url = urlsAudioPodcast.get(idLocal);
+      if (url) { URL.revokeObjectURL(url); urlsAudioPodcast.delete(idLocal); }
+      await apagarAudioPodcast(idLocal);
     }
-    if (MODO_REAL && episodio.audioCaminho) {
-      urlsAudioPodcast.delete(episodio.audioCaminho);
+    const caminho = episodio.videoCaminho || episodio.audioCaminho;
+    if (MODO_REAL && caminho) {
+      urlsAudioPodcast.delete(caminho);
       await apiReal("/storage/v1/object/sinodo-podcast/"
-        + episodio.audioCaminho, { method: "DELETE" }).catch(() => {});
+        + caminho, { method: "DELETE" }).catch(() => {});
     }
     desenharComunidade();
     recado("Episódio apagado.");

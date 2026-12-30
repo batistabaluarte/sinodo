@@ -663,7 +663,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
           lá a área Pastoral envia o arquivo do aparelho, ouve antes de publicar,
           troca o episódio da semana e apaga episódios.</p>
         <div class="acoes">
-          <button type="button" class="botao claro" data-ir="podcast">🎙️ Abrir Podcast e enviar áudio</button>
+          <button type="button" class="botao claro" data-ir="podcast">🎙️ Abrir Podcast e enviar episódio</button>
         </div>
         <h4>Dízimo e oferta (Pix da igreja)</h4>
         <label>Chave Pix <input id="igreja-pix-chave"></label>
@@ -851,7 +851,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <article class="cartao"><span>Podcast da semana</span>
           <strong id="inicio-podcast-titulo" class="titulo-cartao"></strong>
           <p class="nota">Ouça o episódio desta semana.</p>
-          <button type="button" class="botao claro" data-ir="podcast">Ouvir o podcast</button></article>
+          <button type="button" class="botao claro" data-ir="podcast">Ouvir ou assistir</button></article>
         <article class="cartao"><span>Comunidade</span>
           <strong class="titulo-cartao">Mural da igreja</strong>
           <p class="nota">Postagens, curtidas e comentários dos irmãos.</p>
@@ -1024,26 +1024,27 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <h2>🎙️ Podcast da igreja</h2>
 
       <form id="form-podcast" class="bloco" hidden>
-        <h3>Enviar áudio do podcast</h3>
-        <p class="nota" id="podcast-nota-envio">Área Pastoral: escolha o áudio do aparelho, ouça antes de publicar
-          e publique para os membros. O áudio enviado ainda não sobe para os
-          celulares dos membros.</p>
+        <h3>Enviar episódio do podcast</h3>
+        <p class="nota" id="podcast-nota-envio">Área Pastoral: escolha o áudio ou o vídeo do aparelho,
+          ouça ou assista antes de publicar e publique para os membros.</p>
         <label>Título do episódio <input id="podcast-novo-titulo" required
           placeholder="Ex.: Você está virando o ano do jeito errado?"></label>
         <label>Descrição curta <textarea id="podcast-novo-descricao" rows="2"
           placeholder="Uma ou duas frases sobre o episódio"></textarea></label>
         <label>Data do episódio <input id="podcast-novo-data" type="date" required></label>
-        <label>Áudio do episódio (do aparelho)
-          <input id="podcast-novo-audio" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg"></label>
-        <label>Ou link do áudio (MP3), se já estiver na internet
-          <input id="podcast-novo-link" type="url" placeholder="https://.../episodio.mp3"></label>
+        <label>Áudio ou vídeo do episódio (do aparelho)
+          <input id="podcast-novo-audio" type="file" accept="audio/*,video/*,.mp3,.m4a,.wav,.ogg,.mp4,.webm,.mov"></label>
+        <label>Ou link do episódio (MP3, MP4, WebM ou YouTube)
+          <input id="podcast-novo-link" type="url" placeholder="https://.../episodio.mp4 ou link do YouTube"></label>
         <label>Capa do episódio (opcional)
           <input id="podcast-novo-capa" type="file" accept="image/*"></label>
         <img id="podcast-capa-previa" class="capa-podcast-previa" alt="Prévia da capa do episódio" hidden>
         <div id="podcast-previa-bloco" hidden>
-          <p class="nota"><strong>Ouça antes de publicar:</strong>
+          <p class="nota"><strong>Ouça ou assista antes de publicar:</strong>
             <span id="podcast-previa-nome"></span></p>
           <audio id="podcast-previa-audio" controls preload="metadata" style="width:100%"></audio>
+          <video id="podcast-previa-video" controls playsinline preload="metadata" class="video-podcast" hidden></video>
+          <div id="podcast-previa-youtube" class="youtube-podcast" hidden></div>
         </div>
         <label class="linha-check"><input type="checkbox" id="podcast-novo-semana" checked>
           Publicar como episódio da semana (em destaque para os membros)</label>
@@ -1058,7 +1059,9 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <p class="nota" id="podcast-data"></p>
         <p id="podcast-descricao"></p>
         <audio id="podcast-audio" controls preload="metadata" style="width:100%"></audio>
-        <p class="nota" id="podcast-sem-audio" data-sem-audio hidden>O áudio deste episódio ainda não foi colocado pela área Pastoral.</p>
+        <video id="podcast-video" controls playsinline preload="metadata" class="video-podcast" hidden></video>
+        <div id="podcast-youtube" class="youtube-podcast" hidden></div>
+        <p class="nota" id="podcast-sem-audio" data-sem-audio hidden>A mídia deste episódio ainda não foi colocada pela área Pastoral.</p>
       </article>
 
       <div class="bloco">
