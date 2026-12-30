@@ -300,3 +300,6 @@ a.botao{display:inline-block}
   .documento-posicoes{grid-template-columns:1fr}
   .documento-arabesco-canto{width:62px;height:62px}
 }
+.permissoes-usuario{border:1px solid var(--borda);border-radius:14px;padding:.8rem 1rem;margin:.8rem 0;background:#fbf9f3}
+.permissoes-usuario legend{font-weight:800;color:var(--azul);padding:0 .35rem}
+.permissoes-usuario .opcao-check{margin:.4rem 0 .8rem}

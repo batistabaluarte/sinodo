@@ -70,22 +70,14 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     </div>
 
     <form id="form-entrar" autocomplete="on">
-      <p class="nota" style="text-align:left"><strong>Como você vai entrar?</strong></p>
-      <div class="tipos-login" role="radiogroup" aria-label="Tipo de login">
-        <button type="button" class="tipo-login ativa" data-tipo-login="financeiro">💰 Suporte<small>Caixa da igreja</small></button>
-        <button type="button" class="tipo-login" data-tipo-login="administrativo">🕊️ Pastoral<small>Usuários e acessos</small></button>
-        <button type="button" class="tipo-login" data-tipo-login="membro">🙏 Membro<small>Área do membro</small></button>
-      </div>
-      <input type="hidden" id="entrar-tipo" value="financeiro">
       <label>E-mail
         <input id="entrar-email" type="email" required autocomplete="username" placeholder="voce@exemplo.com">
       </label>
       <label>Senha
         <input id="entrar-senha" type="password" required autocomplete="current-password" placeholder="Sua senha">
       </label>
-      <p class="nota">Pastor cadastrado na área <strong>Pastoral</strong> entra pelo
-        e-mail dele nos três níveis: Suporte, Pastoral e Membro, e troca de
-        área dentro do aplicativo sem sair.</p>
+      <p class="nota">Digite só e-mail e senha. Você entra direto na área
+        dos seus acessos e, se tiver mais de uma, troca dentro do aplicativo.</p>
       <p id="entrar-erro" class="erro" role="alert" hidden></p>
       <button class="botao principal grande" type="submit">Entrar no SINODO</button>
       <button class="botao claro grande" type="button" id="botao-esqueci-senha">Esqueci minha senha</button>
@@ -225,20 +217,19 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <div class="demo">
       <h2>Quer só conhecer?</h2>
       <p>Entre na igreja de exemplo, com valores fictícios:</p>
-      <div class="demo-botoes">
-        <button type="button" class="botao claro" data-demo="financeiro">💰 Suporte</button>
-        <button type="button" class="botao claro" data-demo="administrativo">🕊️ Pastoral</button>
-        <button type="button" class="botao claro" data-demo="membro">🙏 Membro</button>
-      </div>
+      <button type="button" class="botao claro grande" id="botao-demo">Conhecer a igreja de exemplo</button>
       <form id="form-demo-senha" hidden>
-        <label id="demo-senha-rotulo">Senha da área
-          <input id="demo-senha" type="password" autocomplete="off" placeholder="Digite a senha desta área">
+        <label>E-mail de exemplo
+          <input id="demo-email" type="email" autocomplete="off" placeholder="voce@exemplo.com">
+        </label>
+        <label>Senha
+          <input id="demo-senha" type="password" autocomplete="off" placeholder="Digite a senha">
         </label>
         <p id="demo-senha-erro" class="erro" hidden></p>
         <button class="botao principal grande" type="submit" id="demo-senha-botao">Entrar na igreja de exemplo</button>
       </form>
-      <p class="nota">Cada botão acima pede a senha da sua área
-        para abrir a igreja de exemplo.</p>
+      <p class="nota">Na igreja de exemplo também é só e-mail e senha:
+        a área abre conforme os acessos da pessoa.</p>
       <button class="botao claro" type="button" data-falar-desenvolvedor>Falar com o desenvolvedor</button>
     </div>
     <div class="area-dono-entrada">
@@ -407,11 +398,14 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         </div>
         <div class="dois">
           <label>Senha inicial <input id="dono-responsavel-senha" type="text" minlength="6" placeholder="Mínimo de 6 caracteres"></label>
-          <label>Tipo de login
+          <label>Acesso do responsável
             <select id="dono-responsavel-tipo">
-              <option value="administrativo" selected>Pastoral (gerencia a igreja)</option>
-              <option value="financeiro">Suporte (caixa)</option>
-              <option value="membro">Membro (área do membro)</option>
+              <option value="principal" selected>Pastor principal (três níveis)</option>
+              <option value="gerenciador">Membro + Pastoral gerenciador</option>
+              <option value="moderador">Membro + Pastoral moderador/publicador</option>
+              <option value="membro">Só Membro</option>
+              <option value="suporte-lancar">Só Suporte: lançar e ver</option>
+              <option value="suporte-ver">Só Suporte: só ver</option>
             </select>
           </label>
         </div>
@@ -468,9 +462,9 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <button type="button" data-tela="painel" class="ativo" data-area="financeiro">Painel</button>
     <button type="button" data-tela="lancamentos" data-area="financeiro">Lançamentos</button>
     <button type="button" data-tela="relatorio" data-area="financeiro">Relatório</button>
-    <button type="button" data-tela="acesso" id="menu-acesso" data-area="administrativo">Usuários e acessos</button>
-    <button type="button" data-tela="documentos" id="menu-documentos" data-area="administrativo">📄 Documentos</button>
-    <button type="button" data-tela="membros" id="menu-membros" data-area="administrativo">👥 Membros</button>
+    <button type="button" data-tela="acesso" id="menu-acesso" data-area="administrativo" data-gerenciador="1">Usuários e acessos</button>
+    <button type="button" data-tela="documentos" id="menu-documentos" data-area="administrativo" data-gerenciador="1">📄 Documentos</button>
+    <button type="button" data-tela="membros" id="menu-membros" data-area="administrativo" data-gerenciador="1">👥 Membros</button>
     <button type="button" data-tela="inicio" data-area="membro administrativo">Início</button>
     <button type="button" data-tela="mural" data-area="membro administrativo">Mural</button>
     <button type="button" data-tela="avisos" data-area="membro administrativo">Avisos <span id="avisos-badge" class="badge" hidden></span></button>
@@ -503,7 +497,8 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <button id="botao-nova-entrada" class="botao principal" type="button">+ Nova entrada</button>
         <button id="botao-nova-saida" class="botao dourado" type="button">− Nova saída</button>
       </div>
-      <p id="aviso-so-ver" class="nota" hidden>Seu acesso é só para ver. Para lançar, peça à área Pastoral da igreja para mudar seu papel.</p>
+      <p id="aviso-so-ver" class="nota" hidden>Seu acesso é só para ver. Para lançar, peça ao gerenciador da Pastoral para mudar seu acesso.</p>
+      <p id="aviso-lancar-sem-editar" class="nota" hidden>Você pode lançar e ver. Se lançar algo errado, comunique ao pastor gerenciador: só ele edita ou exclui lançamento.</p>
 
       <article class="bloco">
         <h3>Por congregação ou unidade</h3>
@@ -558,7 +553,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <!-- ACESSO -->
     <section id="tela-acesso-usuarios" class="tela" hidden>
       <h2>Usuários e acessos</h2>
-      <p class="nota">Três níveis de acesso: <strong>Suporte</strong> vê e lança o caixa conforme o papel (ver, lançar ou editar); <strong>Pastoral</strong> gerencia a igreja, usuários e acessos; <strong>Membro</strong> acessa só a área do membro. O pastor cadastrado na Pastoral entra pelo e-mail dele nos três níveis e troca de área sem sair. Quem é só Suporte continua só no Suporte, e quem é só Membro continua só no Membro.</p>
+      <p class="nota">Os acessos podem acumular na mesma pessoa: <strong>Membro</strong>, <strong>Suporte</strong> e <strong>Pastoral</strong>. Membro com Suporte só vê ou lança e vê, sem editar nem excluir lançamento. Na Pastoral, <strong>moderador/publicador</strong> publica conteúdo e vê orações particulares, sem gerenciar nem excluir; <strong>gerenciador</strong> tem acesso total à Pastoral. O pastor principal continua nos três níveis.</p>
       <div class="bloco" id="bloco-plano">
         <h3>Plano da igreja</h3>
         <p id="plano-status" class="nota"></p>
@@ -599,20 +594,27 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <label>Nome <input id="usuario-nome" required placeholder="Nome da pessoa"></label>
         <label>E-mail <input id="usuario-email" type="email" required placeholder="pessoa@exemplo.com"></label>
         <label>Senha inicial <input id="usuario-senha" type="text" required minlength="6" placeholder="Entregue esta senha à pessoa"></label>
-        <label>Tipo de login
-          <select id="usuario-tipo">
-            <option value="financeiro" selected>Suporte (caixa)</option>
-            <option value="administrativo">Pastoral (gerencia a igreja)</option>
-            <option value="membro">Membro (área do membro)</option>
-          </select>
-        </label>
-        <label id="campo-papel">Papel no Suporte
-          <select id="usuario-papel">
-            <option value="ver">Ver (só consulta)</option>
-            <option value="lancar" selected>Lançar e ver</option>
-            <option value="editar">Editar e excluir</option>
-          </select>
-        </label>
+        <fieldset class="permissoes-usuario">
+          <legend>Acessos desta pessoa</legend>
+          <label class="opcao-check"><input id="usuario-membro" type="checkbox" checked>
+            <span><strong>Membro</strong><br>Área do membro e ficha própria.</span></label>
+          <label>Suporte (caixa)
+            <select id="usuario-suporte">
+              <option value="" selected>Sem acesso ao Suporte</option>
+              <option value="ver">Só ver</option>
+              <option value="lancar">Lançar e ver</option>
+              <option value="editar">Editar e excluir (só gerenciador)</option>
+            </select>
+          </label>
+          <label>Pastoral
+            <select id="usuario-pastoral">
+              <option value="" selected>Sem acesso à Pastoral</option>
+              <option value="moderador">Moderador/publicador</option>
+              <option value="gerenciador">Gerenciador</option>
+            </select>
+          </label>
+          <p class="nota" id="usuario-permissoes-nota">Membro com Suporte não edita nem exclui lançamento. Moderador/publicador publica conteúdo e vê orações particulares, sem gerenciar usuários, fichas, documentos ou senhas e sem excluir nada. Gerenciador tem acesso total à Pastoral.</p>
+        </fieldset>
         <p id="usuario-erro" class="erro" hidden></p>
         <button class="botao principal" type="submit">Autorizar pessoa</button>
       </form>
@@ -663,7 +665,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 
       <div class="bloco" id="bloco-membros" hidden>
         <h3>Membros e fichas</h3>
-        <p class="nota">Endereço e telefone só aparecem aqui, para a área Pastoral. Nunca para outros membros. Cada membro tem número de registro único e travado, gerado automaticamente ao cadastrar e não editável por ninguém: ano do cadastro, número pessoal de 001 a 999 e bloco que muda de 01 para 02 depois de 999 cadastros no ano.</p>
+        <p class="nota">Endereço e telefone só aparecem aqui, para o gerenciador da Pastoral. Nunca para moderador nem para outros membros. Cada membro tem número de registro único e travado, gerado automaticamente ao cadastrar e não editável por ninguém: ano do cadastro, número pessoal de 001 a 999 e bloco que muda de 01 para 02 depois de 999 cadastros no ano.</p>
         <label>Buscar membro
           <input id="busca-membros" type="search" placeholder="🔎 Nome, e-mail ou número de registro. Ex.: 02.026.001-01">
         </label>
@@ -692,7 +694,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <!-- DOCUMENTOS: só a área Pastoral vê e emite -->
     <section id="tela-documentos" class="tela" hidden>
       <h2>📄 Documentos da igreja</h2>
-      <p class="nota">Só a área <strong>Pastoral</strong> vê e emite documentos.
+      <p class="nota">Só o <strong>gerenciador da Pastoral</strong> vê e emite documentos. Moderador/publicador não acessa documentos.
         Escolha o modelo, preencha os campos, confira a prévia, ajuste o texto
         se precisar, emita para guardar no histórico, baixe o PDF fiel à
         prévia, imprima, ou baixe o texto.</p>
@@ -952,7 +954,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         </label>
         <div class="tipos-login dois-opcoes" role="radiogroup" aria-label="Quem pode ver">
           <button type="button" class="tipo-login ativa" data-visibilidade="publica">Público<small>A igreja ora junto</small></button>
-          <button type="button" class="tipo-login" data-visibilidade="particular">Particular<small>Só a área Pastoral vê</small></button>
+          <button type="button" class="tipo-login" data-visibilidade="particular">Particular<small>Só a Pastoral vê</small></button>
         </div>
         <input type="hidden" id="oracao-visibilidade" value="publica">
         <p class="nota">Nenhum número de telefone é mostrado nos pedidos de oração.</p>
@@ -1078,7 +1080,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 
     <section id="tela-ficha" class="tela" hidden>
       <h2>Minha ficha de membro</h2>
-      <p class="nota">Seu endereço e telefone só a área Pastoral vê. Nunca aparecem para outros membros.</p>
+      <p class="nota">Seu endereço e telefone só o gerenciador da Pastoral vê. Nunca aparecem para moderador nem para outros membros.</p>
       <form id="form-ficha" class="bloco">
         <label>Nome completo <input id="ficha-nome" required></label>
         <label>Número de registro 🔒 automático, não editável
