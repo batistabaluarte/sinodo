@@ -2210,8 +2210,6 @@ function ajustarTextosReais() {
     + "senha valem entre aparelhos. Nenhum pagamento é cobrado pelo "
     + "aplicativo; marcar pago só registra a informação e libera o acesso.";
   $("botao-tenho-codigo").hidden = true;
-  $("dono-email-campo").hidden = false;
-  $("dono-email").required = true;
   ["redefinir-nova-senha", "dono-redefinir-nova-senha"].forEach(id => {
     const campo = $(id);
     if (!campo) return;
@@ -5363,6 +5361,9 @@ $("botao-remover-exemplos").addEventListener("click", () => {
    cobrança entram depois (porta em areaDono no config.js). Nenhum
    pagamento real é cobrado aqui. */
 const SENHA_DONO_TESTE = "epistolas53";
+/* Junio, 30/12/2026: na tela do desenvolvedor só aparece a senha;
+   o e-mail da conta real fica interno, sem campo nem texto visível. */
+const EMAIL_DONO_REAL = "batistabaluarte@gmail.com";
 let donoAutenticado = false;
 let donoMarcandoPagoId = null;
 let donoTesteAtivo = false;
@@ -5378,7 +5379,7 @@ $("form-dono-senha").addEventListener("submit", ev => {
   if (MODO_REAL) {
     (async () => {
       try {
-        await authRealEntrar($("dono-email").value.trim().toLowerCase(),
+        await authRealEntrar(EMAIL_DONO_REAL,
           $("dono-senha").value);
         const ehDono = await rpcReal("sinodo_eh_dono", {});
         if (!ehDono) throw new Error("sem acesso");
@@ -5389,7 +5390,7 @@ $("form-dono-senha").addEventListener("submit", ev => {
       } catch (_) {
         guardarAuthReal(null); donoReal = false;
         $("dono-senha-erro").textContent =
-          "E-mail ou senha de Desenvolvedor: Angel, K. inválidos. Tente novamente.";
+          "Senha de Desenvolvedor: Angel, K. inválida. Tente novamente.";
         $("dono-senha-erro").hidden = false;
       }
     })();
