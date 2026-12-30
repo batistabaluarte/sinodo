@@ -9,6 +9,7 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;b
 h1,h2,h3{color:var(--azul)}
 button{font:inherit;cursor:pointer}
 input,select{font:inherit;width:100%;padding:.7rem .8rem;border:1px solid #c9c2ae;border-radius:10px;background:#fff;margin-top:.3rem}
+input[readonly],input:disabled{background:#f1ead8;color:#5b5340;border-style:dashed;cursor:not-allowed;opacity:1}
 label{display:block;font-weight:600;font-size:.92rem;margin:.7rem 0}
 .nota{color:var(--suave);font-size:.9rem;line-height:1.45}
 .erro{color:var(--vermelho);font-weight:600}

@@ -731,6 +731,14 @@ const campoCidadeDoc = () => campoDoc("cidade", "Cidade e UF", "text", true, "Ex
 const campoEmissaoDoc = () => campoDoc("dataEmissao", "Data de emissão", "date", true);
 const campoPastorDoc = () => campoDoc("pastor", "Pastor responsável", "text", true, "Nome do pastor");
 const campoSecretariaDoc = () => campoDoc("secretaria", "Secretaria (opcional)", "text", false, "Nome de quem assina pela secretaria");
+/* Número de registro (Junio, 30/12/2026): automático e travado.
+   Ninguém digita nem altera, nem membro, nem Pastoral, nem
+   desenvolvedor: o documento puxa do cadastro pelo nome. */
+const campoRegistroDoc = () => ({ ...campoDoc("numeroRegistro",
+  "Número de registro 🔒 automático, não editável", "text", false,
+  "Preenchido pelo cadastro ao digitar o nome"), travado: true });
+const trechoRegistroDoc = dados => trechoDoc(valorDoc(dados, "numeroRegistro"),
+  " Número de registro: " + valorDoc(dados, "numeroRegistro") + ".");
 const valorDoc = (dados, chave, alternativa) =>
   String((dados && dados[chave]) || "").trim() || alternativa || "";
 const dataDoc = (dados, chave, alternativa) =>
@@ -798,7 +806,7 @@ const MODELOS_DOCUMENTO = [
     referencia: "nome",
     campos: [
       campoDoc("nome", "Nome do membro", "text", true, "Nome completo"),
-      campoDoc("numeroRegistro", "Número de registro do membro (opcional)", "text", false, "Ex.: 02.026.001-01"),
+      campoRegistroDoc(),
       campoDoc("dataAdmissao", "Data de admissão", "date", true),
       campoDoc("formaAdmissao", "Forma de admissão", "select", true, "", ["Batismo", "Transferência", "Profissão de fé", "Aclamação", "Reconciliação"]),
       campoDoc("congregacao", "Congregação ou unidade (opcional)", "text", false, "Ex.: Sede"),
@@ -815,8 +823,7 @@ const MODELOS_DOCUMENTO = [
           + trechoDoc(congregacao, ", congregação " + congregacao)
           + ", em " + dataDoc(dados, "dataAdmissao", "[data de admissão]")
           + ", por " + valorDoc(dados, "formaAdmissao", "[forma de admissão]").toLowerCase() + "."
-          + trechoDoc(valorDoc(dados, "numeroRegistro"),
-            " Número de registro: " + valorDoc(dados, "numeroRegistro") + "."),
+          + trechoRegistroDoc(dados),
         "",
         "Que o Senhor fortaleça esta vida na comunhão, na santidade e no serviço à igreja.",
         ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
@@ -995,6 +1002,7 @@ const MODELOS_DOCUMENTO = [
     referencia: "nome",
     campos: [
       campoDoc("nome", "Nome da pessoa recomendada", "text", true, "Nome completo"),
+      campoRegistroDoc(),
       campoDoc("destinatario", "Destinatário", "text", false, "Ex.: à igreja ou instituição de destino"),
       campoDoc("tempoMembro", "Tempo de membro ou serviço (opcional)", "text", false, "Ex.: membro desde 2020"),
       campoDoc("qualidades", "Testemunho e qualidades", "textarea", true, "Caráter, serviço e dons observados"),
@@ -1013,6 +1021,7 @@ const MODELOS_DOCUMENTO = [
         "Graça e Paz!",
         "",
         "Apresentamos e recomendamos " + nome
+          + trechoRegistroDoc(dados)
           + trechoDoc(tempo, ", " + tempo)
           + ", da " + igreja + ".",
         "",
@@ -1029,6 +1038,7 @@ const MODELOS_DOCUMENTO = [
     referencia: "nome",
     campos: [
       campoDoc("nome", "Nome do membro", "text", true, "Nome completo"),
+      campoRegistroDoc(),
       campoDoc("igrejaDestino", "Igreja de destino", "text", true, "Nome da igreja que vai receber"),
       campoDoc("cidadeDestino", "Cidade da igreja de destino (opcional)", "text", false, "Ex.: Belo Horizonte/MG"),
       campoDoc("dataAdmissao", "Membro desde (opcional)", "date"),
@@ -1050,6 +1060,7 @@ const MODELOS_DOCUMENTO = [
         "Graça e Paz!",
         "",
         "Transferimos para essa igreja o(a) irmão(ã) " + nome
+          + trechoRegistroDoc(dados)
           + trechoDoc(desde, ", membro da " + igreja + " desde " + desde)
           + ", atualmente " + valorDoc(dados, "situacao", "[situação]").toLowerCase() + ".",
         trechoDoc(valorDoc(dados, "observacoes"), "\n" + valorDoc(dados, "observacoes")),
@@ -1064,6 +1075,7 @@ const MODELOS_DOCUMENTO = [
     referencia: "nome",
     campos: [
       campoDoc("nome", "Nome do membro", "text", true, "Nome completo"),
+      campoRegistroDoc(),
       campoDoc("dataAdmissao", "Membro desde (opcional)", "date"),
       campoDoc("congregacao", "Congregação ou unidade (opcional)", "text", false, "Ex.: Sede"),
       campoDoc("situacao", "Situação", "select", true, "", ["Membro ativo", "Membro em comunhão", "Membro em atividade"]),
@@ -1085,7 +1097,8 @@ const MODELOS_DOCUMENTO = [
           + valorDoc(dados, "situacao", "[situação]").toLowerCase()
           + " da " + igreja
           + trechoDoc(congregacao, ", congregação " + congregacao)
-          + trechoDoc(desde, ", desde " + desde) + ".",
+          + trechoDoc(desde, ", desde " + desde) + "."
+          + trechoRegistroDoc(dados),
         "",
         "Por ser verdade, firmamos a presente declaração.",
         ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
@@ -1097,6 +1110,7 @@ const MODELOS_DOCUMENTO = [
     referencia: "nome",
     campos: [
       campoDoc("nome", "Nome do pastor ou da pastora", "text", true, "Nome completo"),
+      campoRegistroDoc(),
       campoDoc("cargo", "Cargo pastoral", "text", true, "Ex.: pastor presidente"),
       campoDoc("dataInicio", "Exerce a função desde (opcional)", "date"),
       campoDoc("documento", "Documento de identificação (opcional)", "text", false, "Somente se a finalidade exigir"),
@@ -1116,6 +1130,7 @@ const MODELOS_DOCUMENTO = [
         "Declaramos, para os devidos fins"
           + trechoDoc(finalidade, " de " + finalidade)
           + ", que " + nome
+          + trechoRegistroDoc(dados)
           + trechoDoc(documento, ", documento " + documento)
           + ", exerce a função de " + valorDoc(dados, "cargo", "[cargo pastoral]")
           + " na " + igreja
@@ -1285,6 +1300,21 @@ function rotuloPersonalizacaoDocumento(doc) {
     : "arabesco " + ARABESCOS_DOCUMENTO[p.arabesco].toLowerCase());
   return partes.join(" · ");
 }
+/* Mesmo editando o texto livre do documento, o número de registro
+   não muda: qualquer número nesse formato sai trocado pelo do
+   cadastro, e sem cadastro correspondente ele não sai inventado. */
+function protegerNumeroRegistroTexto(modeloId, dados, texto) {
+  const modelo = modeloDocumento(modeloId);
+  if (!modelo.campos.some(campo => campo.chave === "numeroRegistro")) {
+    return String(texto || "");
+  }
+  const certo = valorDoc(dados, "numeroRegistro");
+  const padrao = /\b\d{2}\.\d{3}\.\d{3}-\d{2,}\b/g;
+  if (certo) return String(texto || "").replace(padrao, certo);
+  return String(texto || "")
+    .replace(/\s*Número de registro:\s*\d{2}\.\d{3}\.\d{3}-\d{2,}\.?/g, "")
+    .replace(padrao, "");
+}
 function camposFaltandoDocumento(modeloId, dados) {
   return modeloDocumento(modeloId).campos
     .filter(campo => campo.obrigatorio && !valorDoc(dados, campo.chave))
@@ -1317,6 +1347,7 @@ if (typeof module !== "undefined" && module.exports) {
     usoLogoDocumento, intensidadeMarcaDocumento, rotuloUsoLogoDocumento,
     LAYOUTS_DOCUMENTO, ARABESCOS_DOCUMENTO, layoutDocumento, arabescoDocumento,
     posicoesMarcaDocumento, personalizacaoDocumento, rotuloPersonalizacaoDocumento,
+    protegerNumeroRegistroTexto,
     dataDocumentoExtenso, dataDocumentoBR };
 }
 
@@ -4195,22 +4226,28 @@ function desenharCamposDocumento(modelo) {
     return `<label>${rotulo}
       <input data-doc-campo="${campo.chave}" type="${campo.tipo}"
         value="${esc(valor)}" ${campo.obrigatorio ? "required" : ""}
-        placeholder="${esc(campo.placeholder)}"></label>`;
+        ${campo.travado ? 'readonly disabled aria-readonly="true" title="Automático pelo cadastro. Ninguém pode alterar."' : ""}
+        placeholder="${esc(campo.placeholder)}">${campo.travado
+          ? '<span class="nota">Puxado do cadastro pelo nome e travado.</span>' : ""}</label>`;
   }).join("");
 }
-/* Certificado de membro: ao digitar o nome de um membro cadastrado,
-   o número de registro dele entra sozinho no campo, para sair no
-   certificado sem a secretaria precisar decorar (Junio, 30/12/2026). */
+/* Documento de membro: ao digitar o nome de um membro cadastrado,
+   o número de registro dele entra sozinho no campo travado, para
+   sair igual no certificado, na carta de transferência, na
+   declaração de membro e nos demais documentos (Junio, 30/12/2026).
+   Nome sem cadastro único limpa o campo: número nunca fica de
+   outra pessoa nem é digitado à mão. */
 function sincronizarNumeroRegistroDocumento(modelo, valores) {
-  if (!modelo || modelo.id !== "certificado-membro") return valores;
+  if (!modelo || !modelo.campos.some(campo => campo.chave === "numeroRegistro")) {
+    return valores;
+  }
   const igreja = igrejaAtual();
-  if (!igreja) return valores;
   const nome = semAcento(String(valores.nome || "").trim());
-  if (!nome) return valores;
-  const encontrados = estado.usuarios.filter(u => u.igrejaId === igreja.id
-    && ehMembroRegistravel(u) && semAcento(u.nome) === nome);
-  if (encontrados.length !== 1 || !encontrados[0].numeroRegistro) return valores;
-  valores.numeroRegistro = encontrados[0].numeroRegistro;
+  const encontrados = igreja && nome ? estado.usuarios.filter(u =>
+    u.igrejaId === igreja.id && ehMembroRegistravel(u)
+    && semAcento(u.nome) === nome) : [];
+  valores.numeroRegistro = encontrados.length === 1
+    ? (encontrados[0].numeroRegistro || "") : "";
   documentoValores.numeroRegistro = valores.numeroRegistro;
   const campo = document.querySelector('[data-doc-campo="numeroRegistro"]');
   if (campo && campo.value !== valores.numeroRegistro) {
@@ -4685,7 +4722,9 @@ function documentoAtualParaSaida() {
   const montado = montarDocumento(modelo.id, valores);
   return { modeloId: modelo.id, modeloTitulo: modelo.titulo,
     referencia: montado.referencia, dataEmissao: valores.dataEmissao || hojeISO(),
-    dados: valores, texto: $("documento-texto").value.trim(),
+    dados: valores,
+    texto: protegerNumeroRegistroTexto(modelo.id, valores,
+      $("documento-texto").value.trim()),
     ...documentoVisualAtual() };
 }
 $("documento-modelo").addEventListener("change", () => {
@@ -4912,7 +4951,11 @@ function desenharFicha() {
   const usuario = usuarioAtual(), igreja = igrejaAtual(), ficha = usuario.ficha || {};
   $("ficha-nome").value = usuario.nome || "";
   const campoRegistro = $("ficha-numero-registro");
-  if (campoRegistro) campoRegistro.value = usuario.numeroRegistro || "";
+  if (campoRegistro) {
+    campoRegistro.value = usuario.numeroRegistro || "";
+    campoRegistro.readOnly = true;
+    campoRegistro.disabled = true;
+  }
   $("ficha-nascimento").value = ficha.nascimento || "";
   $("ficha-telefone").value = ficha.telefone || "";
   $("ficha-email").value = usuario.email || "";
@@ -4928,6 +4971,8 @@ function desenharFicha() {
 $("form-ficha").addEventListener("submit", ev => {
   ev.preventDefault();
   const usuario = usuarioAtual();
+  /* Salvar a ficha nunca lê, envia nem sobrescreve o número de
+     registro: ele é automático do cadastro e travado para todos. */
   usuario.nome = $("ficha-nome").value.trim() || usuario.nome;
   usuario.ficha = {
     nascimento: $("ficha-nascimento").value, telefone: $("ficha-telefone").value.trim(),

@@ -663,7 +663,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 
       <div class="bloco" id="bloco-membros" hidden>
         <h3>Membros e fichas</h3>
-        <p class="nota">Endereço e telefone só aparecem aqui, para a área Pastoral. Nunca para outros membros. Cada membro tem número de registro único, gerado ao cadastrar: ano do cadastro, número pessoal de 001 a 999 e bloco que muda de 01 para 02 depois de 999 cadastros no ano.</p>
+        <p class="nota">Endereço e telefone só aparecem aqui, para a área Pastoral. Nunca para outros membros. Cada membro tem número de registro único e travado, gerado automaticamente ao cadastrar e não editável por ninguém: ano do cadastro, número pessoal de 001 a 999 e bloco que muda de 01 para 02 depois de 999 cadastros no ano.</p>
         <label>Buscar membro
           <input id="busca-membros" type="search" placeholder="🔎 Nome, e-mail ou número de registro. Ex.: 02.026.001-01">
         </label>
@@ -1081,7 +1081,11 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <p class="nota">Seu endereço e telefone só a área Pastoral vê. Nunca aparecem para outros membros.</p>
       <form id="form-ficha" class="bloco">
         <label>Nome completo <input id="ficha-nome" required></label>
-        <label>Número de registro <input id="ficha-numero-registro" readonly placeholder="Gerado ao cadastrar"></label>
+        <label>Número de registro 🔒 automático, não editável
+          <input id="ficha-numero-registro" readonly disabled aria-readonly="true"
+            title="Número automático gerado ao cadastrar. Ninguém pode alterar."
+            placeholder="Gerado ao cadastrar">
+          <span class="nota">Gerado ao cadastrar e travado: nem você, nem a Pastoral, nem o desenvolvedor alteram. Ele sai igual na carta de transferência, na declaração de membro, na carteirinha e nos documentos.</span></label>
         <div class="dois">
           <label>Nascimento <input id="ficha-nascimento" type="date"></label>
           <label>Telefone / WhatsApp <input id="ficha-telefone" type="tel"></label>
