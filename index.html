@@ -98,9 +98,8 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         fica registrado para a área Pastoral da sua igreja, e o pastor pode
         redefinir a sua senha. Se você é o pastor, o pedido aparece para
         Desenvolvedor: Angel, K. redefinir a sua senha.</p>
-      <p class="nota">Neste teste, o envio real de e-mail ainda não está
-        ligado: nenhum e-mail é enviado agora. Na versão real, o link ou
-        código para criar a senha nova chega no seu e-mail.</p>
+      <p class="nota" id="esqueci-nota-email">O envio de e-mail ainda não está ligado: nenhum e-mail
+        é enviado agora. O pedido fica registrado para a redefinição da senha.</p>
       <label>E-mail do acesso
         <input id="esqueci-email" type="email" required autocomplete="username" placeholder="voce@exemplo.com">
       </label>
@@ -232,19 +231,22 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <button type="button" class="botao claro" data-demo="membro">🙏 Membro</button>
       </div>
       <form id="form-demo-senha" hidden>
-        <label id="demo-senha-rotulo">Senha da área de teste
+        <label id="demo-senha-rotulo">Senha da área
           <input id="demo-senha" type="password" autocomplete="off" placeholder="Digite a senha desta área">
         </label>
         <p id="demo-senha-erro" class="erro" hidden></p>
-        <button class="botao principal grande" type="submit" id="demo-senha-botao">Entrar na igreja de teste</button>
+        <button class="botao principal grande" type="submit" id="demo-senha-botao">Entrar na igreja de exemplo</button>
       </form>
-      <p class="nota"><strong>Versão de teste:</strong> cada botão acima pede a senha da sua área
+      <p class="nota">Cada botão acima pede a senha da sua área
         para abrir a igreja de exemplo.</p>
       <button class="botao claro" type="button" data-falar-desenvolvedor>Falar com o desenvolvedor</button>
     </div>
     <div class="area-dono-entrada">
       <button class="botao claro pequeno" type="button" id="botao-area-dono">Desenvolvedor: Angel, K.</button>
       <form id="form-dono-senha" hidden>
+        <label id="dono-email-campo" hidden>E-mail de Desenvolvedor: Angel, K.
+          <input id="dono-email" type="email" autocomplete="username" placeholder="voce@exemplo.com">
+        </label>
         <label>Senha de Desenvolvedor: Angel, K.
           <input id="dono-senha" type="password" autocomplete="current-password" placeholder="Digite a senha">
         </label>
@@ -270,9 +272,9 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <button id="botao-sair-dono" class="botao claro pequeno" type="button">Sair</button>
     </div>
   </header>
-  <p class="faixa-teste">Versão de teste — dados só neste aparelho. A ligação real entre
-    aparelhos e a cobrança entram depois; nenhum pagamento real é cobrado aqui.
-    Marcar pago só registra a informação de Desenvolvedor: Angel, K. e libera o acesso da igreja neste teste.</p>
+  <p class="faixa-teste" id="dono-nota-banco">Nenhum pagamento é cobrado pelo aplicativo.
+    Marcar pago só registra a informação de Desenvolvedor: Angel, K.
+    e libera o acesso da igreja.</p>
   <main class="dono-conteudo">
     <h2>Igrejas e planos</h2>
     <p class="nota">O pagamento é o <strong>plano da igreja</strong>, não por pessoa.
@@ -314,9 +316,8 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <h3>Redefinir senha do pastor</h3>
       <p class="nota">Pedidos de <strong>Esqueci minha senha</strong> aparecem aqui.
         Desenvolvedor: Angel, K. redefine a senha do pastor cadastrado na
-        área Pastoral. Nenhuma senha atual é mostrada. Neste teste nenhum
-        e-mail é enviado; na versão real o link ou código chega no e-mail
-        da pessoa.</p>
+        área Pastoral. Nenhuma senha atual é mostrada. Nenhum e-mail é
+        enviado agora; o pedido fica registrado aqui.</p>
       <ul id="lista-dono-pedidos-senha" class="lista"></ul>
       <p id="dono-pedidos-senha-vazio" class="nota">Nenhum pedido de redefinição ainda.</p>
       <form id="form-dono-redefinir-senha">
@@ -459,8 +460,6 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     </div>
   </header>
 
-  <p id="faixa-teste" class="faixa-teste" hidden>Versão de teste — dados só neste aparelho, valores de exemplo são fictícios.</p>
-
   <nav id="seletor-areas" class="seletor-areas" aria-label="Trocar de área" hidden>
     <span>Área aberta:</span>
     <button type="button" data-trocar-area="financeiro">💰 Suporte</button>
@@ -478,7 +477,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <button type="button" data-tela="inicio" data-area="membro administrativo">Início</button>
     <button type="button" data-tela="mural" data-area="membro administrativo">Mural</button>
     <button type="button" data-tela="avisos" data-area="membro administrativo">Avisos <span id="avisos-badge" class="badge" hidden></span></button>
-    <button type="button" data-tela="eventos" data-area="membro administrativo">Eventos</button>
+    <button type="button" data-tela="eventos" data-area="membro administrativo">Cultos e eventos</button>
     <button type="button" data-tela="oracao" data-area="membro administrativo">Oração</button>
     <button type="button" data-tela="devocional" data-area="membro administrativo">Devocional</button>
     <button type="button" data-tela="podcast" data-area="membro administrativo">Podcast</button>
@@ -487,7 +486,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
   </nav>
 
   <div id="busca-global" class="busca-global" hidden>
-    <input id="busca-interna" type="search" placeholder="🔎 Buscar no aplicativo: avisos, eventos, devocional..." aria-label="Buscar no aplicativo">
+    <input id="busca-interna" type="search" placeholder="🔎 Buscar no aplicativo: cultos, eventos, avisos, devocional..." aria-label="Buscar no aplicativo">
     <ul id="busca-resultados" class="lista busca-resultados"></ul>
   </div>
 
@@ -634,9 +633,14 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <h3>Dados da igreja e área do membro</h3>
         <label>Nome da igreja <input id="igreja-nome" required></label>
         <label>Aviso para os membros <textarea id="igreja-aviso" rows="3"></textarea></label>
-        <label>Cultos e encontros <textarea id="igreja-horarios" rows="3" placeholder="Ex.: Domingo 19h · Quarta 20h"></textarea></label>
-        <label>Cultos semanais (um por linha: dia | hora | congregação | endereço)
-          <textarea id="igreja-cultos" rows="4" placeholder="Domingo | 19:00 | Sede | Rua Exemplo, 100"></textarea></label>
+        <h4>Cultos e eventos</h4>
+        <p class="nota">Os horários de cultos e eventos ficam em um lugar só,
+          na tela <strong>Cultos e eventos</strong>: lá a área Pastoral cadastra
+          o culto semanal e o evento com data marcada, edita e exclui, e o
+          membro vê igual, com o próximo culto ou evento em destaque.</p>
+        <div class="acoes">
+          <button type="button" class="botao claro" data-ir="eventos">📅 Abrir Cultos e eventos</button>
+        </div>
         <h4>Devocional do dia</h4>
         <p class="nota">A publicação do devocional fica na tela <strong>Devocional</strong>:
           lá a área Pastoral escreve título, versículo, texto e data,
@@ -681,7 +685,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 
       <div class="bloco">
         <h3>Exemplos</h3>
-        <p class="nota">Valores fictícios, marcados como EXEMPLO, só para conhecer o SINODO.</p>
+        <p class="nota">Conteúdos marcados como EXEMPLO, só para conhecer o SINODO.</p>
         <div class="acoes">
           <button id="botao-carregar-exemplos" class="botao claro" type="button">Carregar exemplos</button>
           <button id="botao-remover-exemplos" class="botao claro perigo" type="button">Remover exemplos</button>
@@ -694,8 +698,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <p class="nota">Só a área <strong>Pastoral</strong> vê e emite documentos.
         Escolha o modelo, preencha os campos, confira a prévia, ajuste o texto
         se precisar, emita para guardar no histórico, baixe o PDF fiel à
-        prévia, imprima, ou baixe o texto. Neste teste, o histórico fica guardado
-        só neste aparelho.</p>
+        prévia, imprima, ou baixe o texto.</p>
 
       <form id="form-documento" class="bloco">
         <h3>Emitir documento</h3>
@@ -707,9 +710,8 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <div class="documento-logo-bloco">
           <h4>Logo, marca d'água, layouts e arabescos</h4>
           <p class="nota">Envie a logo da igreja do aparelho para personalizar
-            certificado, ofício, convite e os demais documentos. Neste teste,
-            a logo fica guardada só neste aparelho. Sem logo, o documento
-            continua limpo.</p>
+            certificado, ofício, convite e os demais documentos. Sem logo,
+            o documento continua limpo.</p>
           <img id="documento-logo-previa" class="documento-logo-previa"
             alt="Prévia da logo da instituição" hidden>
           <p class="nota" id="documento-logo-status">Nenhuma logo enviada ainda.</p>
@@ -810,7 +812,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 
       <div class="bloco">
         <h3>Histórico de documentos emitidos</h3>
-        <p class="nota">Documentos emitidos neste teste, guardados só neste aparelho.
+        <p class="nota">Documentos emitidos pela igreja.
           Abra um documento para conferir, baixar o PDF fiel à prévia,
         imprimir de novo ou baixar o texto.</p>
         <div class="filtros documento-filtros">
@@ -888,22 +890,59 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     </section>
 
     <section id="tela-eventos" class="tela" hidden>
-      <h2>📅 Eventos</h2>
-      <form id="form-evento" class="bloco" hidden>
-        <h3>Publicar evento</h3>
-        <label>Título <input id="evento-titulo" required></label>
+      <h2>📅 Cultos e eventos</h2>
+      <p class="nota">Um lugar só para os horários: culto semanal, que se
+        repete toda semana, e evento com data marcada. O que a área Pastoral
+        salva aqui é o que o membro vê, com o próximo culto ou evento em
+        destaque na véspera e no dia.</p>
+      <form id="form-culto-evento" class="bloco" hidden>
+        <h3 id="culto-evento-form-titulo">Cadastrar culto ou evento</h3>
+        <label>Tipo
+          <select id="culto-evento-tipo">
+            <option value="culto" selected>Culto semanal (toda semana)</option>
+            <option value="evento">Evento (data marcada)</option>
+          </select>
+        </label>
+        <label>Nome <input id="culto-evento-titulo" required
+          placeholder="Ex.: Culto da Família, Vigília de Oração"></label>
         <div class="dois">
-          <label>Data <input id="evento-data" type="date" required></label>
-          <label>Hora <input id="evento-hora" type="time" value="19:00" required></label>
+          <label id="culto-evento-dia-bloco">Dia da semana
+            <select id="culto-evento-dia">
+              <option value="0">Domingo</option>
+              <option value="1">Segunda</option>
+              <option value="2">Terça</option>
+              <option value="3">Quarta</option>
+              <option value="4">Quinta</option>
+              <option value="5">Sexta</option>
+              <option value="6">Sábado</option>
+            </select>
+          </label>
+          <label id="culto-evento-data-bloco" hidden>Data
+            <input id="culto-evento-data" type="date"></label>
+          <label>Hora <input id="culto-evento-hora" type="time" value="19:00" required></label>
         </div>
         <div class="dois">
-          <label>Congregação ou unidade <select id="evento-unidade"></select></label>
-          <label>Endereço <input id="evento-endereco"></label>
+          <label>Congregação ou unidade <select id="culto-evento-unidade"></select></label>
+          <label>Endereço <input id="culto-evento-endereco"
+            placeholder="Vazio usa o endereço da congregação"></label>
         </div>
-        <label>Descrição <textarea id="evento-descricao" rows="2"></textarea></label>
-        <button class="botao principal" type="submit">Publicar evento</button>
+        <label>Descrição (opcional)
+          <textarea id="culto-evento-descricao" rows="2"></textarea></label>
+        <label>Observação geral dos horários (opcional, aparece para os membros)
+          <textarea id="cultos-observacao-campo" rows="2"
+            placeholder="Ex.: Chegue 15 minutos antes para orarmos juntos."></textarea></label>
+        <p id="culto-evento-erro" class="erro" role="alert" hidden></p>
+        <div class="acoes">
+          <button class="botao principal" type="submit" id="culto-evento-salvar">Cadastrar culto</button>
+          <button class="botao claro" type="button" id="culto-evento-cancelar" hidden>Cancelar edição</button>
+        </div>
       </form>
       <div id="evento-detalhe"></div>
+      <h3>Cultos semanais</h3>
+      <ul id="lista-cultos" class="lista"></ul>
+      <p id="cultos-vazio" class="vazio" hidden>Nenhum culto semanal cadastrado.</p>
+      <p id="cultos-observacao" class="nota" style="white-space:pre-line" hidden></p>
+      <h3>Próximos eventos</h3>
       <ul id="lista-eventos" class="lista"></ul>
       <p id="eventos-vazio" class="vazio" hidden>Nenhum evento próximo cadastrado.</p>
     </section>
@@ -976,11 +1015,9 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 
       <form id="form-podcast" class="bloco" hidden>
         <h3>Enviar áudio do podcast</h3>
-        <p class="nota">Área Pastoral: escolha o áudio do aparelho, ouça antes de publicar
-          e publique para os membros. Neste teste, o áudio enviado fica guardado
-          <strong>só neste aparelho</strong>: ele ainda não sobe para os celulares dos
-          membros. A porta para o armazenamento na nuvem já está preparada para a
-          versão real, sem fingir que já está ligada.</p>
+        <p class="nota" id="podcast-nota-envio">Área Pastoral: escolha o áudio do aparelho, ouça antes de publicar
+          e publique para os membros. O áudio enviado ainda não sobe para os
+          celulares dos membros.</p>
         <label>Título do episódio <input id="podcast-novo-titulo" required
           placeholder="Ex.: Você está virando o ano do jeito errado?"></label>
         <label>Descrição curta <textarea id="podcast-novo-descricao" rows="2"

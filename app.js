@@ -322,7 +322,8 @@ function proximoEncontro(cultos, eventos, agora) {
       const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + somar, hora, minuto || 0);
       if (d.getDay() === Number(culto.diaSemana) && d >= base) {
         candidatos.push({ tipo: "culto", titulo: culto.nome, quando: d,
-          unidade: culto.unidade || "", endereco: culto.endereco || "" });
+          unidade: culto.unidade || "", endereco: culto.endereco || "",
+          descricao: culto.descricao || "", id: culto.id });
         break;
       }
     }
@@ -353,6 +354,115 @@ function proximoEncontro(cultos, eventos, agora) {
       + String(escolhido.quando.getMinutes()).padStart(2, "0");
   }
   return escolhido;
+}
+/* Cultos e eventos em um lugar só (Junio, 30/12/2026): antes havia dois
+   campos na Pastoral, o texto livre "Cultos e encontros" (igreja.horarios)
+   e as linhas "Cultos semanais" (igreja.cultos), além da tela de eventos.
+   Agora a tela Cultos e eventos é a única: culto semanal e evento com
+   data no mesmo formulário e na mesma lista, e o membro vê igual.
+   O texto livre antigo é unido aos cultos sem apagar nada: linha com dia
+   e hora vira culto semanal (se já existir igual, não duplica) e o que
+   não der para converter fica como observação geral dos horários. */
+const DIAS_SEMANA_CULTOS = ["Domingo", "Segunda", "Terça", "Quarta",
+  "Quinta", "Sexta", "Sábado"];
+function normalizarHoraCulto(valor) {
+  const m = String(valor || "").trim().match(/^(\d{1,2})(?:[:h](\d{2})?)?h?$/i);
+  if (!m) return "";
+  const hora = Number(m[1]), minuto = Number(m[2] || 0);
+  if (hora > 23 || minuto > 59) return "";
+  return String(hora).padStart(2, "0") + ":" + String(minuto).padStart(2, "0");
+}
+function analisarLinhaHorario(linha) {
+  const texto = String(linha || "").trim();
+  if (!texto) return null;
+  const simples = semAcento(texto);
+  let dia = -1;
+  DIAS_SEMANA_CULTOS.forEach((nomeDia, i) => {
+    if (dia >= 0) return;
+    if (new RegExp("\\b" + semAcento(nomeDia) + "(?:-feira)?\\b").test(simples)) dia = i;
+  });
+  if (dia < 0) return null;
+  const mh = simples.match(/\b(\d{1,2})h(\d{2})\b|\b(\d{1,2}):(\d{2})\b|\b(\d{1,2})\s*h\b/);
+  if (!mh) return null;
+  const hora = normalizarHoraCulto((mh[1] || mh[3] || mh[5]) + ":"
+    + (mh[2] || mh[4] || "00"));
+  if (!hora) return null;
+  const ehTrechoHorario = trecho => {
+    const s = semAcento(trecho);
+    return s.includes(semAcento(DIAS_SEMANA_CULTOS[dia])) && /\d/.test(s);
+  };
+  let nome = texto.split(/\s+[—–-]\s+|,\s+/)
+    .filter(trecho => trecho.trim() && !ehTrechoHorario(trecho))
+    .join(", ").trim();
+  if (!nome) {
+    nome = texto
+      .replace(new RegExp("\\b" + DIAS_SEMANA_CULTOS[dia] + "(?:-feira)?\\b", "i"), " ")
+      .replace(/\b\d{1,2}(?:[:h]\d{2})?\s*h?\b/i, " ")
+      .replace(/\bàs\b/i, " ").replace(/\s+/g, " ")
+      .replace(/^[\s,;:—–-]+|[\s,;:—–-]+$/g, "").trim();
+  }
+  return { nome: nome || "Culto", diaSemana: dia, hora };
+}
+function idCultoLivre(cultos, base) {
+  let id = base, n = 2;
+  while ((cultos || []).some(c => c.id === id)) id = base + "-" + (n++);
+  return id;
+}
+function unificarHorariosIgreja(igreja) {
+  if (!igreja) return igreja;
+  igreja.cultos = Array.isArray(igreja.cultos) ? igreja.cultos : [];
+  igreja.cultos.forEach((culto, i) => {
+    culto.nome = culto.nome || "Culto";
+    culto.hora = normalizarHoraCulto(culto.hora) || culto.hora || "19:00";
+    if (!culto.id) culto.id = idCultoLivre(igreja.cultos,
+      "culto-" + culto.diaSemana + "-" + culto.hora.replace(":", "") + "-" + (i + 1));
+  });
+  const observacoes = String(igreja.horariosObservacao || "")
+    .split("\n").map(s => s.trim()).filter(Boolean);
+  const unidadePadrao = (igreja.unidades && igreja.unidades[0]) || "Sede";
+  const nomeLimpo = nome => semAcento(nome).replace(/\(exemplo\)/g, "").trim();
+  String(igreja.horarios || "").split(/\n|;|·/)
+    .map(s => s.trim()).filter(Boolean).forEach(linha => {
+      const analisado = analisarLinhaHorario(linha);
+      if (!analisado) {
+        if (!observacoes.includes(linha)) observacoes.push(linha);
+        return;
+      }
+      const jaTem = igreja.cultos.some(culto =>
+        Number(culto.diaSemana) === analisado.diaSemana
+        && normalizarHoraCulto(culto.hora) === analisado.hora
+        && (analisado.nome === "Culto"
+          || nomeLimpo(culto.nome) === nomeLimpo(analisado.nome)));
+      if (!jaTem) igreja.cultos.push({
+        id: idCultoLivre(igreja.cultos, "culto-horario-" + analisado.diaSemana
+          + "-" + analisado.hora.replace(":", "")),
+        nome: analisado.nome, diaSemana: analisado.diaSemana,
+        hora: analisado.hora, unidade: unidadePadrao, endereco: "",
+        descricao: "" });
+    });
+  igreja.horariosObservacao = observacoes.join("\n");
+  /* O campo livre antigo foi unido acima; não fica segunda fonte. */
+  igreja.horarios = "";
+  return igreja;
+}
+function ordenarCultos(cultos) {
+  return (cultos || []).slice().sort((a, b) =>
+    Number(a.diaSemana) - Number(b.diaSemana)
+    || String(a.hora).localeCompare(String(b.hora))
+    || String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+}
+function textoHorariosCultos(igreja) {
+  if (!igreja) return "";
+  const linhas = ordenarCultos(igreja.cultos).map(culto =>
+    DIAS_SEMANA_CULTOS[Number(culto.diaSemana)] + " às " + culto.hora
+    + " — " + culto.nome + (culto.unidade ? " · " + culto.unidade : ""));
+  if (igreja.horariosObservacao) linhas.push(igreja.horariosObservacao);
+  return linhas.join("\n");
+}
+function enderecoEncontro(igreja, unidade, endereco) {
+  if (endereco) return endereco;
+  const info = ((igreja && igreja.unidadesInfo) || {})[unidade] || {};
+  return info.endereco || "";
 }
 function semAcento(texto) {
   return String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -1198,7 +1308,10 @@ if (typeof module !== "undefined" && module.exports) {
     vencimentoDoPlano, marcarPago, bloquearIgreja, liberarIgreja,
     mesDe, doMes, somar, resumoMes, porCategoria, porUnidade,
     ultimosMeses, fmt, escaparCSV, gerarCSV, CATEGORIAS_ENTRADA, CATEGORIAS_SAIDA,
-    fazAniversario, aniversariantesDoDia, aniversariantesDoMes, proximoEncontro, semAcento, buscar,
+    fazAniversario, aniversariantesDoDia, aniversariantesDoMes, proximoEncontro,
+    DIAS_SEMANA_CULTOS, normalizarHoraCulto, analisarLinhaHorario,
+    unificarHorariosIgreja, ordenarCultos, textoHorariosCultos,
+    enderecoEncontro, semAcento, buscar,
     ordenarEpisodios, episodiosPublicados, episodioDaSemana, episodiosAnteriores, marcarEpisodioDaSemana,
     MODELOS_DOCUMENTO, modeloDocumento, montarDocumento, camposFaltandoDocumento,
     usoLogoDocumento, intensidadeMarcaDocumento, rotuloUsoLogoDocumento,
@@ -1212,7 +1325,11 @@ if (typeof document !== "undefined") {
 const $ = id => document.getElementById(id);
 const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+const uid = () => (window.crypto && crypto.randomUUID)
+  ? crypto.randomUUID()
+  : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      return (c === "x" ? r : (r & 0x3 | 0x8)).toString(16); });
 const hojeISO = () => { const d = new Date();
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const mesAtual = () => hojeISO().slice(0, 7);
@@ -1281,6 +1398,9 @@ function padroesIgreja(igreja) {
     igreja.unidadesInfo[unidade] = igreja.unidadesInfo[unidade] || { endereco: "", foto: "" };
   });
   igreja.cultos = igreja.cultos || [];
+  /* Horários em um lugar só: une o texto livre antigo aos cultos
+     semanais, sem apagar nada (Junio, 30/12/2026). */
+  unificarHorariosIgreja(igreja);
   igreja.pix = igreja.pix || { chave: "", nome: "", banco: "" };
   igreja.devocional = igreja.devocional || { data: "", titulo: "", versiculo: "", texto: "" };
   igreja.devocionais = Array.isArray(igreja.devocionais) ? igreja.devocionais : [];
@@ -1437,7 +1557,6 @@ function conteudoExemplo(estado) {
       planoTipo: "completo", plano: "mensal", planoValor: 65, planoPagamentoEm: null,
       planoAte: emDias(20), planoBloqueado: false,
       aviso: "Graça e Paz! Igreja de exemplo para testar o plano. (EXEMPLO)",
-      horarios: "Domingo 19h — Culto da família (EXEMPLO)",
       cultos: [{ nome: "Culto da Família", diaSemana: 0, hora: "19:00",
         unidade: "Sede", endereco: "Rua Exemplo Dois, 300 (EXEMPLO)" }] }));
   }
@@ -1469,7 +1588,12 @@ function estadoInicial() {
       exemplo: true, planoTipo: "completo", plano: "anual", planoValor: 700, planoPagamentoEm: null,
       planoAte: "2027-12-31", planoBloqueado: false,
       aviso: "Graça e Paz! Neste domingo teremos Santa Ceia. Traga sua família. (EXEMPLO)",
-      horarios: "Domingo 19h — Culto da família\nQuarta 20h — Culto da Palavra (EXEMPLO)" }],
+      cultos: [
+        { nome: "Culto da Família", diaSemana: 0, hora: "19:00", unidade: "Sede", endereco: "Rua Exemplo, 100, Centro (EXEMPLO)" },
+        { nome: "Culto da Palavra", diaSemana: 3, hora: "20:00", unidade: "Sede", endereco: "Rua Exemplo, 100, Centro (EXEMPLO)" },
+        { nome: "Escola Bíblica e Culto", diaSemana: 0, hora: "09:00", unidade: "Filial", endereco: "Av. Exemplo, 200, Bairro Exemplo (EXEMPLO)" },
+        { nome: "Culto de Oração", diaSemana: 2, hora: "20:00", unidade: "Filial", endereco: "Av. Exemplo, 200, Bairro Exemplo (EXEMPLO)" }
+      ] }],
     usuarios: [
       { id: "u-admin", igrejaId: "igreja-exemplo", nome: "Secretaria Exemplo", email: "admin@exemplo.com", senha: "1234", tipo: "administrativo", papel: null },
       { id: "u-financeiro", igrejaId: "igreja-exemplo", nome: "Tesoureira Exemplo", email: "financeiro@exemplo.com", senha: "dizimo", tipo: "financeiro", papel: "editar" },
@@ -1493,8 +1617,10 @@ function carregar() {
   return conteudoExemplo(estadoInicial());
 }
 function salvar() {
-  try { localStorage.setItem(CHAVE, JSON.stringify(estado)); return true; }
+  try { localStorage.setItem(CHAVE, JSON.stringify(estado)); }
   catch (_) { recado("Não consegui guardar neste aparelho. Arquivo muito grande?"); return false; }
+  if (typeof agendarSincronizacaoReal === "function") agendarSincronizacaoReal();
+  return true;
 }
 const usuarioAtual = () => estado.usuarios.find(u => u.id === estado.sessaoUsuarioId) || null;
 const igrejaAtual = () => { const u = usuarioAtual(); return u ? estado.igrejas.find(i => i.id === u.igrejaId) : null; };
@@ -1519,6 +1645,588 @@ function recado(texto) {
   clearTimeout(recado._t); recado._t = setTimeout(() => { el.hidden = true; }, 3400);
 }
 
+/* ---------- banco real (Junio, 30/12/2026) ----------
+   Em redesinodo.com.br, login e dados valem entre aparelhos pelo
+   Supabase existente, tabelas sinodo_* separadas e regras por login,
+   área, igreja e plano. Igrejas de exemplo marcadas EXEMPLO e o link
+   local continuam no aparelho, sem cadastrar cliente real. */
+const CFG_SINODO = window.SINODO_CONFIG || {};
+const MODO_REAL = !!(CFG_SINODO.supabaseUrl && CFG_SINODO.supabaseAnonKey
+  && (location.hostname === (CFG_SINODO.dominioReal || "redesinodo.com.br")
+    || location.hostname === "www." + (CFG_SINODO.dominioReal || "redesinodo.com.br")
+    || window.__SINODO_BANCO_REAL__ === true));
+let authReal = null;
+try { authReal = JSON.parse(localStorage.getItem("sinodo-auth-v1") || "null"); }
+catch (_) { authReal = null; }
+let igrejaRealId = null;
+let donoReal = false;
+let snapshotRemoto = null;
+let snapshotDono = null;
+let sincronizandoReal = false;
+let sincronizacaoPendente = false;
+let tokenRecuperacaoReal = "";
+const ehUuid = valor =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(valor || ""));
+const cloneReal = valor => JSON.parse(JSON.stringify(valor == null ? null : valor));
+function guardarAuthReal(sessao) {
+  authReal = sessao && sessao.access_token ? sessao : null;
+  try {
+    if (authReal) localStorage.setItem("sinodo-auth-v1", JSON.stringify(authReal));
+    else localStorage.removeItem("sinodo-auth-v1");
+  } catch (_) { /* sessão só nesta abertura */ }
+}
+async function apiReal(caminho, opcoes, token, semRepetir) {
+  const dados = opcoes || {};
+  const cabecalhos = { apikey: CFG_SINODO.supabaseAnonKey,
+    Authorization: "Bearer " + (token || (authReal && authReal.access_token)
+      || CFG_SINODO.supabaseAnonKey), ...(dados.headers || {}) };
+  if (dados.body != null && typeof dados.body === "string"
+      && !cabecalhos["Content-Type"]) cabecalhos["Content-Type"] = "application/json";
+  const buscar = window.__SINODO_FETCH_SIMULADO__ || fetch;
+  const resposta = await buscar(CFG_SINODO.supabaseUrl + caminho,
+    { ...dados, headers: cabecalhos });
+  const texto = await resposta.text();
+  let corpo = null;
+  try { corpo = texto ? JSON.parse(texto) : null; } catch (_) { corpo = texto; }
+  if (resposta.status === 401 && !semRepetir && authReal && authReal.refresh_token
+      && !caminho.startsWith("/auth/v1/token")) {
+    const renovada = await apiReal("/auth/v1/token?grant_type=refresh_token",
+      { method: "POST", body: JSON.stringify({ refresh_token: authReal.refresh_token }) },
+      CFG_SINODO.supabaseAnonKey, true).catch(() => null);
+    if (renovada && renovada.access_token) {
+      guardarAuthReal(renovada);
+      return apiReal(caminho, opcoes, token, true);
+    }
+  }
+  if (!resposta.ok) {
+    const erro = new Error((corpo && (corpo.message || corpo.msg
+      || corpo.error_description || corpo.error)) || ("Erro " + resposta.status));
+    erro.status = resposta.status; erro.corpo = corpo;
+    throw erro;
+  }
+  return corpo;
+}
+const rpcReal = (nome, parametros, token) =>
+  apiReal("/rest/v1/rpc/" + nome,
+    { method: "POST", body: JSON.stringify(parametros || {}) }, token);
+async function authRealEntrar(email, senha) {
+  const sessao = await apiReal("/auth/v1/token?grant_type=password",
+    { method: "POST", body: JSON.stringify({ email, password: senha }) },
+    CFG_SINODO.supabaseAnonKey, true);
+  guardarAuthReal(sessao);
+  return sessao;
+}
+async function authRealCadastrar(email, senha, nome) {
+  return apiReal("/auth/v1/signup",
+    { method: "POST", body: JSON.stringify({ email, password: senha,
+        data: { nome: nome || "" } }) },
+    CFG_SINODO.supabaseAnonKey, true);
+}
+async function authRealRecuperar(email) {
+  const destino = "https://" + (CFG_SINODO.dominioReal || "redesinodo.com.br") + "/";
+  return apiReal("/auth/v1/recover?redirect_to=" + encodeURIComponent(destino),
+    { method: "POST", body: JSON.stringify({ email }) },
+    CFG_SINODO.supabaseAnonKey, true);
+}
+const dataDeTimestamp = valor => String(valor || "").slice(0, 10);
+function igrejaDoBanco(linha) {
+  return padroesIgreja({ id: linha.id, nome: linha.nome,
+    unidades: linha.unidades || ["Sede"], unidadesInfo: linha.unidades_info || {},
+    aviso: linha.aviso || "", horarios: linha.horarios || "",
+    horariosObservacao: linha.horarios_observacao || "",
+    cultos: linha.cultos || [],
+    pix: { chave: linha.pix_chave || "", nome: linha.pix_nome || "",
+      banco: linha.pix_banco || "" },
+    devocional: linha.devocional || {}, podcast: linha.podcast || {},
+    devocionais: [], podcasts: [],
+    documentoLogo: linha.documento_logo || "",
+    documentoImagem: linha.documento_imagem || "",
+    planoTipo: linha.plano_tipo || null, plano: linha.plano || null,
+    planoValor: linha.plano_valor == null ? null : Number(linha.plano_valor),
+    planoPagamentoEm: linha.plano_pagamento_em || null,
+    planoAte: linha.plano_ate || null, planoBloqueado: !!linha.plano_bloqueado,
+    planoTeste: !!linha.plano_teste, planoTesteInicio: linha.plano_teste_inicio || null,
+    planoTesteDias: linha.plano_teste_dias || null,
+    planoTesteAreas: linha.plano_teste_areas || [],
+    solicitacaoTeste: linha.solicitacao_teste || null, exemplo: false });
+}
+function usuarioDoBanco(acesso, ficha) {
+  return { id: acesso.user_id, igrejaId: acesso.igreja_id, nome: acesso.nome,
+    email: acesso.email || "", senha: "", tipo: acesso.tipo,
+    papel: acesso.papel || null, numeroRegistro: acesso.numero_registro || "",
+    cadastroEm: dataDeTimestamp(acesso.criado_em), ficha: ficha || {} };
+}
+function fichaDoBanco(linha) {
+  if (!linha) return {};
+  return { nascimento: linha.nascimento || "", telefone: linha.telefone || "",
+    endereco: linha.endereco || "", congregacao: linha.congregacao || "",
+    batismo: linha.batismo || "", cargo: linha.cargo || "",
+    ministerio: linha.ministerio || "", estadoCivil: linha.estado_civil || "",
+    comoConheceu: linha.como_conheceu || "" };
+}
+async function buscarTabelaReal(tabela, filtro) {
+  try {
+    return await apiReal("/rest/v1/" + tabela + "?select=*&" + filtro) || [];
+  } catch (_) { return []; }
+}
+function substituirColecaoReal(nome, igrejaId, itens) {
+  estado[nome] = (estado[nome] || []).filter(item => item.igrejaId !== igrejaId)
+    .concat(itens);
+}
+async function carregarDadosReais(areaPedida) {
+  if (!authReal || !authReal.user) throw new Error("sem sessão");
+  const acessos = await apiReal("/rest/v1/sinodo_acessos?select=*&user_id=eq."
+    + authReal.user.id);
+  if (!acessos || !acessos.length) {
+    const erro = new Error("sem acesso"); erro.semAcesso = true; throw erro;
+  }
+  const acesso = acessos[0], igrejaId = acesso.igreja_id;
+  const igrejas = await apiReal("/rest/v1/sinodo_igrejas?select=*&id=eq." + igrejaId);
+  if (!igrejas || !igrejas.length) {
+    const erro = new Error("sem acesso"); erro.semAcesso = true; throw erro;
+  }
+  const igreja = igrejaDoBanco(igrejas[0]);
+  const eu = usuarioDoBanco(acesso, {});
+  if (areaPedida && !areasDoUsuario(eu).includes(areaPedida)) {
+    const erro = new Error("área inválida"); erro.areaInvalida = true; throw erro;
+  }
+  const liberadas = areasLiberadasUsuario(eu, igreja, hojeISO());
+  const pastoral = acesso.tipo === "administrativo"
+    && liberadas.includes("administrativo");
+  const comunidade = liberadas.includes("administrativo")
+    || liberadas.includes("membro");
+  let usuarios = [eu];
+  if (pastoral) {
+    const todos = await buscarTabelaReal("sinodo_acessos", "igreja_id=eq." + igrejaId);
+    const fichas = await buscarTabelaReal("sinodo_fichas", "igreja_id=eq." + igrejaId);
+    usuarios = todos.map(item => usuarioDoBanco(item,
+      fichaDoBanco(fichas.find(f => f.user_id === item.user_id))));
+    if (!usuarios.some(u => u.id === eu.id)) usuarios.push(eu);
+  } else if (comunidade) {
+    const membros = await rpcReal("sinodo_membros_comunidade",
+      { p_igreja: igrejaId }).catch(() => []);
+    const minhaFicha = await buscarTabelaReal("sinodo_fichas",
+      "igreja_id=eq." + igrejaId + "&user_id=eq." + eu.id);
+    usuarios = (membros || []).map(membro => ({ id: membro.user_id,
+      igrejaId, nome: membro.nome, email: membro.user_id === eu.id ? eu.email : "",
+      senha: "", tipo: membro.tipo, papel: null,
+      numeroRegistro: membro.numero_registro || "",
+      ficha: membro.user_id === eu.id ? fichaDoBanco(minhaFicha[0])
+        : { nascimento: membro.nascimento || "", cargo: membro.cargo || "" } }));
+    if (!usuarios.some(u => u.id === eu.id)) {
+      eu.ficha = fichaDoBanco(minhaFicha[0]); usuarios.push(eu);
+    }
+  } else {
+    const minhaFicha = await buscarTabelaReal("sinodo_fichas",
+      "igreja_id=eq." + igrejaId + "&user_id=eq." + eu.id);
+    eu.ficha = fichaDoBanco(minhaFicha[0]);
+  }
+  const filtroIgreja = "igreja_id=eq." + igrejaId;
+  const [lancamentos, postagens, comentarios, curtidas, avisos, eventos,
+    notificacoes, lidas, parabens, pedidos, orando, devocionais, podcasts,
+    documentos] = await Promise.all([
+    liberadas.includes("financeiro")
+      ? buscarTabelaReal("sinodo_lancamentos", filtroIgreja + "&order=data.desc") : [],
+    comunidade ? buscarTabelaReal("sinodo_postagens", filtroIgreja + "&order=criado_em.desc") : [],
+    comunidade ? buscarTabelaReal("sinodo_comentarios", filtroIgreja + "&order=criado_em.asc") : [],
+    comunidade ? buscarTabelaReal("sinodo_curtidas", "limit=10000") : [],
+    comunidade ? buscarTabelaReal("sinodo_avisos", filtroIgreja + "&order=criado_em.desc") : [],
+    comunidade ? buscarTabelaReal("sinodo_eventos", filtroIgreja + "&order=data.asc") : [],
+    comunidade ? buscarTabelaReal("sinodo_notificacoes", filtroIgreja + "&order=criado_em.desc") : [],
+    comunidade ? buscarTabelaReal("sinodo_notificacoes_lidas", "user_id=eq." + eu.id) : [],
+    comunidade ? buscarTabelaReal("sinodo_parabens", filtroIgreja + "&order=criado_em.desc") : [],
+    comunidade ? buscarTabelaReal("sinodo_pedidos_oracao", filtroIgreja + "&order=criado_em.desc") : [],
+    comunidade ? buscarTabelaReal("sinodo_orando", "limit=10000") : [],
+    comunidade || pastoral
+      ? buscarTabelaReal("sinodo_devocionais", filtroIgreja + "&order=data.desc") : [],
+    comunidade || pastoral
+      ? buscarTabelaReal("sinodo_podcasts", filtroIgreja + "&order=data.desc") : [],
+    pastoral ? buscarTabelaReal("sinodo_documentos", filtroIgreja + "&order=emitido_em.desc") : []
+  ]);
+  igreja.devocionais = devocionais.map(d => ({ id: d.id, data: d.data,
+    titulo: d.titulo, versiculo: d.versiculo || "", texto: d.texto,
+    autor: d.autor_nome || "", publicado: d.publicado !== false,
+    criadoEm: d.criado_em || "" }));
+  igreja.podcasts = podcasts.map(p => ({ id: p.id, titulo: p.titulo,
+    descricao: p.descricao || "", data: p.data, audioUrl: p.audio_url || "",
+    audioCaminho: p.audio_caminho || "", audioId: "",
+    arquivoNome: p.arquivo_nome || "", capa: p.capa || "",
+    publicado: p.publicado !== false, semana: !!p.semana,
+    criadoEm: p.criado_em || "", exemplo: false }));
+  padroesIgreja(igreja);
+  estado.igrejas = estado.igrejas.filter(i => i.id !== igrejaId).concat([igreja]);
+  estado.usuarios = estado.usuarios.filter(u => u.igrejaId !== igrejaId).concat(usuarios);
+  substituirColecaoReal("lancamentos", igrejaId, lancamentos.map(l => ({
+    id: l.id, igrejaId, tipo: l.tipo, categoria: l.categoria,
+    valor: Number(l.valor), data: l.data, unidade: l.unidade, forma: l.forma,
+    nome: l.nome || "", obs: l.observacao || "", comprovante: l.comprovante || "",
+    exemplo: !!l.exemplo })));
+  substituirColecaoReal("postagens", igrejaId, postagens.map(p => ({
+    id: p.id, igrejaId, autorId: p.autor_id, nome: p.nome, cargo: p.cargo || "",
+    texto: p.texto, data: dataDeTimestamp(p.criado_em), exemplo: false,
+    curtidas: curtidas.filter(c => c.postagem_id === p.id).map(c => c.user_id),
+    comentarios: comentarios.filter(c => c.postagem_id === p.id).map(c => ({
+      id: c.id, autorId: c.autor_id, nome: c.nome, cargo: c.cargo || "",
+      texto: c.texto, data: dataDeTimestamp(c.criado_em) })) })));
+  substituirColecaoReal("avisos", igrejaId, avisos.map(a => ({ id: a.id, igrejaId,
+    titulo: a.titulo, texto: a.texto, autor: a.autor || "",
+    data: dataDeTimestamp(a.criado_em), exemplo: false })));
+  substituirColecaoReal("eventos", igrejaId, eventos.map(e => ({ id: e.id, igrejaId,
+    titulo: e.titulo, data: e.data, hora: String(e.hora || "19:00").slice(0, 5),
+    unidade: e.unidade || "", endereco: e.endereco || "",
+    descricao: e.descricao || "", exemplo: false })));
+  substituirColecaoReal("notificacoes", igrejaId, notificacoes.map(n => ({
+    id: n.id, igrejaId, titulo: n.titulo, texto: n.texto,
+    data: dataDeTimestamp(n.criado_em),
+    lidaPor: lidas.filter(l => l.notificacao_id === n.id).map(l => l.user_id) })));
+  substituirColecaoReal("parabens", igrejaId, parabens.map(p => ({ id: p.id, igrejaId,
+    deId: p.de_id, deNome: p.de_nome, paraId: p.para_id, texto: p.texto,
+    data: dataDeTimestamp(p.criado_em) })));
+  substituirColecaoReal("pedidos", igrejaId, pedidos.map(p => ({ id: p.id, igrejaId,
+    autorId: p.user_id, nome: p.nome, texto: p.texto,
+    data: dataDeTimestamp(p.criado_em), visibilidade: p.visibilidade || "publica",
+    orando: orando.filter(o => o.pedido_id === p.id).map(o => o.user_id),
+    exemplo: false })));
+  substituirColecaoReal("documentos", igrejaId, documentos.map(d => ({
+    id: d.id, igrejaId, modeloId: d.modelo, modeloTitulo: d.modelo_titulo,
+    referencia: d.referencia || "", dataEmissao: d.data_emissao || "",
+    dados: d.dados || {}, texto: d.texto, logo: d.logo || "",
+    imagemMarca: d.imagem_marca || "", mostrarLogoTopo: d.mostrar_logo_topo !== false,
+    marcaPosicoes: d.marca_posicoes || ["central"],
+    intensidadeMarca: d.intensidade_marca || 12, layout: d.layout || "classico",
+    arabesco: d.arabesco || "cantos-dourados", emitidoPor: "",
+    emitidoEm: d.emitido_em || "" })));
+  if (pastoral) {
+    const pedidosSenha = await rpcReal("sinodo_pedidos_senha_ler",
+      { p_igreja: igrejaId }).catch(() => []);
+    estado.pedidosSenha = (estado.pedidosSenha || [])
+      .filter(p => p.igrejaId !== igrejaId)
+      .concat((pedidosSenha || []).map(p => ({ id: p.id, igrejaId,
+        igrejaNome: igreja.nome, usuarioId: p.user_id, email: p.email,
+        nome: (usuarios.find(u => u.id === p.user_id) || {}).nome || p.email,
+        tipo: p.tipo, codigo: "", data: dataDeTimestamp(p.criado_em),
+        status: p.status || "novo" })));
+  }
+  igrejaRealId = igrejaId;
+  snapshotRemoto = gerarLinhasRemotas(igrejaId);
+  return estado.usuarios.find(u => u.id === eu.id) || eu;
+}
+function gerarLinhasRemotas(igrejaId) {
+  const igreja = estado.igrejas.find(i => i.id === igrejaId);
+  const eu = usuarioAtual();
+  const daIgrejaReal = lista => (lista || []).filter(item => item.igrejaId === igrejaId);
+  const tabelas = {};
+  if (igreja) tabelas.sinodo_igrejas = [{ id: igreja.id, nome: igreja.nome,
+    unidades: (igreja.unidades || []).slice(), unidades_info: cloneReal(igreja.unidadesInfo || {}),
+    aviso: igreja.aviso || "", horarios_observacao: igreja.horariosObservacao || "",
+    cultos: cloneReal(igreja.cultos || []), pix_chave: (igreja.pix || {}).chave || "",
+    pix_nome: (igreja.pix || {}).nome || "", pix_banco: (igreja.pix || {}).banco || "",
+    documento_logo: igreja.documentoLogo || "",
+    documento_imagem: igreja.documentoImagem || "" }];
+  tabelas.sinodo_lancamentos = daIgrejaReal(estado.lancamentos).map(l => ({
+    id: l.id, igreja_id: igrejaId, tipo: l.tipo, categoria: l.categoria,
+    valor: l.valor, data: l.data, unidade: l.unidade, forma: l.forma,
+    nome: l.nome || null, observacao: l.obs || null,
+    comprovante: l.comprovante || null, exemplo: !!l.exemplo }));
+  const postagens = daIgrejaReal(estado.postagens);
+  tabelas.sinodo_postagens = postagens.map(p => ({ id: p.id, igreja_id: igrejaId,
+    autor_id: p.autorId, nome: p.nome, cargo: p.cargo || null, texto: p.texto }));
+  tabelas.sinodo_comentarios = postagens.flatMap(p => (p.comentarios || [])
+    .filter(c => eu && c.autorId === eu.id)
+    .map(c => ({ id: c.id, postagem_id: p.id, igreja_id: igrejaId,
+      autor_id: c.autorId, nome: c.nome, cargo: c.cargo || null, texto: c.texto })));
+  tabelas.sinodo_curtidas = postagens.flatMap(p => (p.curtidas || [])
+    .filter(id => eu && id === eu.id)
+    .map(id => ({ postagem_id: p.id, user_id: id })));
+  tabelas.sinodo_avisos = daIgrejaReal(estado.avisos).map(a => ({ id: a.id,
+    igreja_id: igrejaId, titulo: a.titulo, texto: a.texto, autor: a.autor || null }));
+  tabelas.sinodo_eventos = daIgrejaReal(estado.eventos).map(e => ({ id: e.id,
+    igreja_id: igrejaId, titulo: e.titulo, data: e.data, hora: e.hora,
+    unidade: e.unidade || null, endereco: e.endereco || null,
+    descricao: e.descricao || null }));
+  const notificacoes = daIgrejaReal(estado.notificacoes);
+  tabelas.sinodo_notificacoes = notificacoes.map(n => ({ id: n.id,
+    igreja_id: igrejaId, titulo: n.titulo, texto: n.texto }));
+  tabelas.sinodo_notificacoes_lidas = notificacoes.flatMap(n => (n.lidaPor || [])
+    .filter(id => eu && id === eu.id)
+    .map(id => ({ notificacao_id: n.id, user_id: id })));
+  tabelas.sinodo_parabens = daIgrejaReal(estado.parabens)
+    .filter(p => eu && p.deId === eu.id)
+    .map(p => ({ id: p.id, igreja_id: igrejaId, de_id: p.deId,
+      de_nome: p.deNome, para_id: p.paraId, texto: p.texto }));
+  const pedidos = daIgrejaReal(estado.pedidos);
+  tabelas.sinodo_pedidos_oracao = pedidos.map(p => ({ id: p.id, igreja_id: igrejaId,
+    user_id: p.autorId, nome: p.nome, texto: p.texto,
+    visibilidade: p.visibilidade || "publica" }));
+  tabelas.sinodo_orando = pedidos.flatMap(p => (p.orando || [])
+    .filter(id => eu && id === eu.id)
+    .map(id => ({ pedido_id: p.id, user_id: id })));
+  tabelas.sinodo_devocionais = ((igreja && igreja.devocionais) || []).map(d => ({
+    id: d.id, igreja_id: igrejaId, data: d.data, titulo: d.titulo,
+    versiculo: d.versiculo || null, texto: d.texto,
+    autor_nome: d.autor || null, publicado: d.publicado !== false }));
+  tabelas.sinodo_podcasts = ((igreja && igreja.podcasts) || [])
+    .filter(p => !p.exemplo).map(p => ({ id: p.id, igreja_id: igrejaId,
+      titulo: p.titulo, descricao: p.descricao || null, data: p.data,
+      audio_url: p.audioUrl || null, audio_caminho: p.audioCaminho || null,
+      arquivo_nome: p.arquivoNome || null, capa: p.capa || null,
+      publicado: p.publicado !== false, semana: !!p.semana }));
+  tabelas.sinodo_documentos = daIgrejaReal(estado.documentos).map(d => ({
+    id: d.id, igreja_id: igrejaId, modelo: d.modeloId,
+    modelo_titulo: d.modeloTitulo, referencia: d.referencia || null,
+    data_emissao: d.dataEmissao || null, dados: cloneReal(d.dados || {}), texto: d.texto,
+    logo: d.logo || null, imagem_marca: d.imagemMarca || null,
+    mostrar_logo_topo: d.mostrarLogoTopo !== false,
+    marca_posicoes: (d.marcaPosicoes || ["central"]).slice(),
+    intensidade_marca: d.intensidadeMarca || 12, layout: d.layout || "classico",
+    arabesco: d.arabesco || "cantos-dourados" }));
+  tabelas.sinodo_fichas = eu && eu.igrejaId === igrejaId ? [{
+    igreja_id: igrejaId, user_id: eu.id,
+    nascimento: (eu.ficha || {}).nascimento || null,
+    telefone: (eu.ficha || {}).telefone || null,
+    endereco: (eu.ficha || {}).endereco || null,
+    congregacao: (eu.ficha || {}).congregacao || null,
+    batismo: (eu.ficha || {}).batismo || null,
+    cargo: (eu.ficha || {}).cargo || null,
+    ministerio: (eu.ficha || {}).ministerio || null,
+    estado_civil: (eu.ficha || {}).estadoCivil || null,
+    como_conheceu: (eu.ficha || {}).comoConheceu || null }] : [];
+  return tabelas;
+}
+const CHAVES_REMOTAS = { sinodo_curtidas: ["postagem_id", "user_id"],
+  sinodo_orando: ["pedido_id", "user_id"],
+  sinodo_notificacoes_lidas: ["notificacao_id", "user_id"],
+  sinodo_fichas: ["igreja_id", "user_id"] };
+const chaveLinhaReal = (tabela, linha) =>
+  (CHAVES_REMOTAS[tabela] || ["id"]).map(campo => linha[campo]).join("|");
+async function sincronizarRemoto() {
+  if (!MODO_REAL || !authReal || !igrejaRealId || !snapshotRemoto) return;
+  if (sincronizandoReal) { sincronizacaoPendente = true; return; }
+  sincronizandoReal = true;
+  try {
+    const atuais = gerarLinhasRemotas(igrejaRealId);
+    const ordemGravar = ["sinodo_igrejas", "sinodo_lancamentos", "sinodo_postagens",
+      "sinodo_comentarios", "sinodo_curtidas", "sinodo_avisos", "sinodo_eventos",
+      "sinodo_notificacoes", "sinodo_notificacoes_lidas", "sinodo_parabens",
+      "sinodo_pedidos_oracao", "sinodo_orando", "sinodo_devocionais",
+      "sinodo_podcasts", "sinodo_documentos", "sinodo_fichas"];
+    for (const tabela of ordemGravar) {
+      const antes = new Map((snapshotRemoto[tabela] || [])
+        .map(linha => [chaveLinhaReal(tabela, linha), linha]));
+      const mudadas = (atuais[tabela] || []).filter(linha =>
+        JSON.stringify(antes.get(chaveLinhaReal(tabela, linha))) !== JSON.stringify(linha));
+      if (!mudadas.length) continue;
+      if (tabela === "sinodo_igrejas") {
+        const { id, ...campos } = mudadas[0];
+        await apiReal("/rest/v1/sinodo_igrejas?id=eq." + id,
+          { method: "PATCH", headers: { Prefer: "return=minimal" },
+            body: JSON.stringify(campos) });
+      } else {
+        const conflito = (CHAVES_REMOTAS[tabela] || ["id"]).join(",");
+        await apiReal("/rest/v1/" + tabela + "?on_conflict=" + conflito,
+          { method: "POST",
+            headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify(mudadas) });
+      }
+    }
+    const ordemApagar = ordemGravar.slice().reverse();
+    for (const tabela of ordemApagar) {
+      if (tabela === "sinodo_igrejas" || tabela === "sinodo_fichas") continue;
+      const chavesAtuais = new Set((atuais[tabela] || [])
+        .map(linha => chaveLinhaReal(tabela, linha)));
+      const apagadas = (snapshotRemoto[tabela] || [])
+        .filter(linha => !chavesAtuais.has(chaveLinhaReal(tabela, linha)));
+      for (const linha of apagadas) {
+        const filtro = (CHAVES_REMOTAS[tabela] || ["id"])
+          .map(campo => campo + "=eq." + encodeURIComponent(linha[campo])).join("&");
+        await apiReal("/rest/v1/" + tabela + "?" + filtro,
+          { method: "DELETE", headers: { Prefer: "return=minimal" } });
+      }
+    }
+    /* Pedidos de senha atendidos pela Pastoral. */
+    const pedidosAtendidos = (estado.pedidosSenha || [])
+      .filter(p => p.igrejaId === igrejaRealId && p.status === "atendido"
+        && ehUuid(p.id));
+    for (const pedido of pedidosAtendidos) {
+      await rpcReal("sinodo_pedido_senha_atender", { p_pedido: pedido.id })
+        .catch(() => {});
+    }
+    snapshotRemoto = atuais;
+  } catch (_) {
+    recado("Não consegui guardar no banco agora. Confira a internet; "
+      + "vou tentar de novo ao salvar.");
+  } finally {
+    sincronizandoReal = false;
+    if (sincronizacaoPendente) {
+      sincronizacaoPendente = false;
+      setTimeout(sincronizarRemoto, 300);
+    }
+  }
+}
+function agendarSincronizacaoReal() {
+  if (!MODO_REAL) return;
+  if (donoReal && donoAutenticado) {
+    clearTimeout(agendarSincronizacaoReal._dono);
+    agendarSincronizacaoReal._dono = setTimeout(sincronizarDonoReal, 400);
+    return;
+  }
+  const usuario = usuarioAtual();
+  if (!usuario || usuario.igrejaId !== igrejaRealId) return;
+  clearTimeout(agendarSincronizacaoReal._t);
+  agendarSincronizacaoReal._t = setTimeout(sincronizarRemoto, 400);
+}
+async function carregarDonoReal() {
+  const [igrejas, contatos, pedidosSenha] = await Promise.all([
+    rpcReal("sinodo_dono_igrejas", {}),
+    rpcReal("sinodo_dono_contatos", {}).catch(() => []),
+    rpcReal("sinodo_dono_pedidos_senha", {}).catch(() => [])
+  ]);
+  const reais = (igrejas || []).map(item => {
+    const igreja = igrejaDoBanco(item.igreja);
+    const usuarios = (item.usuarios || []).map(acesso =>
+      usuarioDoBanco({ ...acesso, igreja_id: igreja.id }, {}));
+    return { igreja, usuarios };
+  });
+  const idsReais = new Set(reais.map(item => item.igreja.id));
+  estado.igrejas = estado.igrejas.filter(i => i.exemplo || !idsReais.has(i.id)
+    && !ehUuid(i.id)).concat(reais.map(item => item.igreja));
+  estado.usuarios = estado.usuarios.filter(u => !ehUuid(u.igrejaId)
+    || !idsReais.has(u.igrejaId))
+    .concat(reais.flatMap(item => item.usuarios));
+  estado.contatosDesenvolvedor = (estado.contatosDesenvolvedor || [])
+    .filter(c => !ehUuid(c.id))
+    .concat((contatos || []).map(c => ({ id: c.id, nome: c.nome,
+      telefone: c.telefone, email: c.email, igreja: c.igreja, cargo: c.cargo,
+      mensagem: c.mensagem, status: c.status,
+      data: dataDeTimestamp(c.criado_em) })));
+  estado.pedidosSenha = (estado.pedidosSenha || []).filter(p => !ehUuid(p.id))
+    .concat((pedidosSenha || []).map(p => ({ id: p.id, igrejaId: p.igreja_id,
+      igrejaNome: p.igreja_nome, usuarioId: p.user_id, nome: p.nome || p.email,
+      email: p.email, tipo: p.tipo, codigo: "",
+      data: dataDeTimestamp(p.criado_em), status: p.status })));
+  snapshotDono = { igrejas: cloneReal(reais.map(item => item.igreja)),
+    contatos: cloneReal(estado.contatosDesenvolvedor.filter(c => ehUuid(c.id))),
+    pedidosSenha: cloneReal(estado.pedidosSenha.filter(p => ehUuid(p.id))) };
+}
+async function sincronizarDonoReal() {
+  if (!MODO_REAL || !donoReal || !snapshotDono || sincronizandoReal) return;
+  sincronizandoReal = true;
+  try {
+    const antes = new Map(snapshotDono.igrejas.map(i => [i.id, i]));
+    for (const igreja of estado.igrejas.filter(i => !i.exemplo)) {
+      const anterior = antes.get(igreja.id);
+      if (!anterior) {
+        const responsavel = estado.usuarios.find(u => u.igrejaId === igreja.id);
+        if (responsavel && responsavel.email && responsavel.senha) {
+          await authRealCadastrar(responsavel.email, responsavel.senha,
+            responsavel.nome).catch(() => {});
+        }
+        const novoId = await rpcReal("sinodo_dono_criar_igreja", {
+          p_nome: igreja.nome,
+          p_plano_tipo: igreja.planoTeste ? null : igreja.planoTipo,
+          p_plano: igreja.planoTeste ? null : igreja.plano,
+          p_valor: igreja.planoTeste ? null : igreja.planoValor,
+          p_pagamento_em: igreja.planoTeste ? null : igreja.planoPagamentoEm,
+          p_vencimento: igreja.planoTeste ? null : igreja.planoAte,
+          p_resp_nome: responsavel ? responsavel.nome : null,
+          p_resp_email: responsavel ? responsavel.email : null,
+          p_resp_tipo: responsavel ? responsavel.tipo : null });
+        const idAntigo = igreja.id;
+        igreja.id = novoId;
+        estado.usuarios.forEach(u => {
+          if (u.igrejaId === idAntigo) { u.igrejaId = novoId; u.senha = ""; }
+        });
+        if (igreja.planoTeste) {
+          await rpcReal("sinodo_dono_liberar_teste", { p_igreja: novoId,
+            p_dias: diasTeste(igreja), p_areas: areasTeste(igreja) });
+        }
+        continue;
+      }
+      if (JSON.stringify(anterior) === JSON.stringify(igreja)) continue;
+      const solicitacaoAntes = anterior.solicitacaoTeste || {};
+      const solicitacaoAgora = igreja.solicitacaoTeste || {};
+      if (solicitacaoAntes.status === "pendente"
+          && solicitacaoAgora.status === "recusada") {
+        await rpcReal("sinodo_dono_recusar_solicitacao", { p_igreja: igreja.id });
+      } else if (igreja.planoTeste) {
+        if (anterior.nome !== igreja.nome) {
+          await rpcReal("sinodo_dono_renomear_igreja",
+            { p_igreja: igreja.id, p_nome: igreja.nome });
+        }
+        await rpcReal("sinodo_dono_liberar_teste", { p_igreja: igreja.id,
+          p_dias: diasTeste(igreja), p_areas: areasTeste(igreja) });
+      } else {
+        await rpcReal("sinodo_dono_editar_igreja", { p_igreja: igreja.id,
+          p_nome: igreja.nome, p_plano_tipo: igreja.planoTipo,
+          p_plano: igreja.plano, p_valor: igreja.planoValor,
+          p_pagamento_em: igreja.planoPagamentoEm, p_vencimento: igreja.planoAte });
+      }
+      if (!!anterior.planoBloqueado !== !!igreja.planoBloqueado) {
+        await rpcReal("sinodo_dono_bloquear",
+          { p_igreja: igreja.id, p_bloquear: !!igreja.planoBloqueado });
+      }
+    }
+    const contatosAntes = new Map(snapshotDono.contatos.map(c => [c.id, c]));
+    for (const contato of estado.contatosDesenvolvedor.filter(c => ehUuid(c.id))) {
+      const anterior = contatosAntes.get(contato.id);
+      if (anterior && anterior.status !== contato.status
+          && ["visto", "atendido"].includes(contato.status)) {
+        await rpcReal("sinodo_dono_marcar_contato",
+          { p_contato: contato.id, p_status: contato.status });
+      }
+    }
+    for (const contato of snapshotDono.contatos) {
+      if (!estado.contatosDesenvolvedor.some(c => c.id === contato.id)) {
+        await rpcReal("sinodo_dono_excluir_contato", { p_contato: contato.id });
+      }
+    }
+    for (const pedido of estado.pedidosSenha.filter(p => ehUuid(p.id)
+        && p.status === "atendido")) {
+      await rpcReal("sinodo_pedido_senha_atender", { p_pedido: pedido.id })
+        .catch(() => {});
+    }
+    await carregarDonoReal();
+    try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (_) {}
+    desenharDono();
+  } catch (erro) {
+    recado("Não consegui guardar no banco agora: " + erro.message);
+  } finally { sincronizandoReal = false; }
+}
+function ajustarTextosReais() {
+  if (!MODO_REAL) return;
+  const notaEmail = $("esqueci-nota-email");
+  if (notaEmail) notaEmail.textContent =
+    "O link para criar a senha nova chega no seu e-mail. "
+    + "O pedido também fica registrado para a área Pastoral da sua igreja; "
+    + "se você é o pastor, aparece para Desenvolvedor: Angel, K..";
+  const notaPodcast = $("podcast-nota-envio");
+  if (notaPodcast) notaPodcast.textContent =
+    "Área Pastoral: escolha o áudio do aparelho, ouça antes de publicar "
+    + "e publique para os membros. O áudio sobe para o banco e os membros "
+    + "ouvem nos celulares deles.";
+  const notaDono = $("dono-nota-banco");
+  if (notaDono) notaDono.textContent =
+    "Banco real ligado: igrejas, planos, testes, contatos e pedidos de "
+    + "senha valem entre aparelhos. Nenhum pagamento é cobrado pelo "
+    + "aplicativo; marcar pago só registra a informação e libera o acesso.";
+  $("botao-tenho-codigo").hidden = true;
+  $("dono-email-campo").hidden = false;
+  $("dono-email").required = true;
+  ["redefinir-nova-senha", "dono-redefinir-nova-senha"].forEach(id => {
+    const campo = $(id);
+    if (!campo) return;
+    campo.required = false;
+    campo.closest("label").hidden = true;
+  });
+  const botaoPastoral = document.querySelector(
+    "#form-redefinir-senha-pastoral button[type=\"submit\"]");
+  if (botaoPastoral) botaoPastoral.textContent = "Enviar link de redefinição";
+  const botaoDono = document.querySelector(
+    "#form-dono-redefinir-senha button[type=\"submit\"]");
+  if (botaoDono) botaoDono.textContent = "Enviar link ao pastor";
+}
+
+
 /* ---------- acesso ---------- */
 function mostrarAcesso() {
   /* Recado da área do desenvolvedor nunca atravessa para a entrada:
@@ -1536,8 +2244,6 @@ function entrarComo(usuario, area) {
     : liberadas.includes(usuario.tipo) ? usuario.tipo : liberadas[0];
   salvar();
   $("tela-acesso").hidden = true; $("tela-dono").hidden = true; $("app").hidden = false;
-  const teste = !(window.SINODO_CONFIG && window.SINODO_CONFIG.supabaseUrl);
-  $("faixa-teste").hidden = !teste;
   ["painel-mes", "lista-mes", "relatorio-mes"].forEach(id => { if (!$(id).value) $(id).value = mesAtual(); });
   trocarTela(areaDoTipo(areaAtual())[0] || "painel"); atualizarTudo();
   recado("Graça e Paz, " + usuario.nome.split(" ")[0] + "!");
@@ -1614,6 +2320,39 @@ document.querySelectorAll("[data-tipo-login]").forEach(botao => botao.addEventLi
 }));
 $("form-entrar").addEventListener("submit", ev => {
   ev.preventDefault();
+  if (MODO_REAL) {
+    const emailReal = $("entrar-email").value.trim().toLowerCase();
+    const tipoReal = $("entrar-tipo").value;
+    (async () => {
+      try {
+        await authRealEntrar(emailReal, $("entrar-senha").value);
+        /* Igreja criada com confirmação de e-mail pendente nasce agora. */
+        let pendente = null;
+        try { pendente = JSON.parse(localStorage.getItem("sinodo-criar-pendente") || "null"); } catch (_) {}
+        let usuarioReal;
+        try { usuarioReal = await carregarDadosReais(tipoReal); }
+        catch (erro) {
+          if (erro.semAcesso && pendente && pendente.email === emailReal) {
+            await rpcReal("sinodo_criar_igreja", { p_nome: pendente.igreja,
+              p_nome_pessoa: pendente.nome, p_email: emailReal,
+              p_solicitar_teste: pendente.solicitarTeste,
+              p_areas: pendente.areas });
+            localStorage.removeItem("sinodo-criar-pendente");
+            usuarioReal = await carregarDadosReais(tipoReal);
+          } else throw erro;
+        }
+        $("entrar-erro").hidden = true;
+        tentarEntrar(usuarioReal, tipoReal);
+      } catch (erro) {
+        guardarAuthReal(null);
+        $("entrar-erro").textContent = erro.semAcesso
+          ? "Acesso temporariamente indisponível. Fale com a liderança da sua igreja."
+          : "E-mail ou senha inválidos. Entre em contato com o desenvolvedor.";
+        $("entrar-erro").hidden = false;
+      }
+    })();
+    return;
+  }
   const email = $("entrar-email").value.trim().toLowerCase(), senha = $("entrar-senha").value;
   const tipo = $("entrar-tipo").value;
   const encontrado = estado.usuarios.find(u => u.email.toLowerCase() === email && u.senha === senha);
@@ -1657,6 +2396,30 @@ $("voltar-codigo-senha").addEventListener("click", () => {
 });
 $("form-esqueci-senha").addEventListener("submit", ev => {
   ev.preventDefault();
+  if (MODO_REAL) {
+    const emailReal = $("esqueci-email").value.trim().toLowerCase();
+    $("esqueci-erro").hidden = true;
+    (async () => {
+      try {
+        await rpcReal("sinodo_pedir_redefinicao", { p_email: emailReal },
+          CFG_SINODO.supabaseAnonKey).catch(() => {});
+        await authRealRecuperar(emailReal);
+        $("esqueci-sucesso").textContent =
+          "Pedido registrado. Se este e-mail tiver acesso ao SINODO, "
+          + "o link para criar a senha nova foi enviado para ele. "
+          + "A área Pastoral da sua igreja também vê o pedido; "
+          + "se você é o pastor, Desenvolvedor: Angel, K. vê.";
+        $("esqueci-sucesso").hidden = false;
+      } catch (_) {
+        $("esqueci-sucesso").hidden = true;
+        $("esqueci-erro").textContent =
+          "Não consegui enviar o link agora. Confira a internet e tente de novo; "
+          + "nenhum e-mail foi enviado nesta tentativa.";
+        $("esqueci-erro").hidden = false;
+      }
+    })();
+    return;
+  }
   const email = $("esqueci-email").value.trim().toLowerCase();
   const usuario = estado.usuarios.find(u => u.email.toLowerCase() === email);
   $("esqueci-erro").hidden = true;
@@ -1679,11 +2442,36 @@ $("form-esqueci-senha").addEventListener("submit", ev => {
   $("esqueci-sucesso").textContent =
     "Pedido registrado. A área Pastoral da sua igreja pode redefinir a "
     + "sua senha; se você é o pastor, Desenvolvedor: Angel, K. redefine. "
-    + "Neste teste nenhum e-mail foi enviado.";
+    + "Nenhum e-mail foi enviado agora.";
   $("esqueci-sucesso").hidden = false;
 });
 $("form-codigo-senha").addEventListener("submit", ev => {
   ev.preventDefault();
+  if (MODO_REAL && tokenRecuperacaoReal) {
+    const novaSenha = $("codigo-nova-senha").value;
+    (async () => {
+      try {
+        if (novaSenha.length < 6) throw new Error("curta");
+        await apiReal("/auth/v1/user", { method: "PUT",
+          body: JSON.stringify({ password: novaSenha }) },
+          tokenRecuperacaoReal, true);
+        tokenRecuperacaoReal = "";
+        history.replaceState(null, "", location.pathname);
+        $("codigo-erro").hidden = true;
+        $("codigo-nova-senha").value = "";
+        $("codigo-sucesso").textContent =
+          "Senha nova criada. Agora entre com o seu e-mail e a senha nova.";
+        $("codigo-sucesso").hidden = false;
+      } catch (_) {
+        $("codigo-sucesso").hidden = true;
+        $("codigo-erro").textContent =
+          "Não consegui criar a senha nova. O link pode ter vencido; "
+          + "solicite uma nova redefinição.";
+        $("codigo-erro").hidden = false;
+      }
+    })();
+    return;
+  }
   const email = $("codigo-email").value.trim().toLowerCase();
   const usuario = estado.usuarios.find(u => u.email.toLowerCase() === email);
   const pedido = usuario && (estado.pedidosSenha || []).slice().reverse()
@@ -1712,6 +2500,59 @@ $("form-codigo-senha").addEventListener("submit", ev => {
 });
 $("form-criar").addEventListener("submit", ev => {
   ev.preventDefault();
+  if (MODO_REAL) {
+    const emailReal = $("criar-email").value.trim().toLowerCase();
+    const solicitouTesteReal = $("criar-solicitar-teste").checked;
+    const areasReais = [...document.querySelectorAll('input[name="criar-teste-area"]:checked')]
+      .map(campo => campo.value);
+    if (solicitouTesteReal && !areasReais.length) {
+      $("criar-erro").textContent = "Escolha pelo menos uma área para solicitar os 7 dias de teste.";
+      $("criar-erro").hidden = false; return;
+    }
+    $("criar-erro").hidden = true;
+    (async () => {
+      try {
+        const cadastro = await authRealCadastrar(emailReal,
+          $("criar-senha").value, $("criar-nome").value.trim());
+        const pendente = { igreja: $("criar-igreja").value.trim(),
+          nome: $("criar-nome").value.trim(), email: emailReal,
+          solicitarTeste: solicitouTesteReal, areas: areasReais };
+        if (!cadastro || !cadastro.access_token) {
+          localStorage.setItem("sinodo-criar-pendente", JSON.stringify(pendente));
+          mostrarAcesso();
+          $("bloqueio-plano-titulo").textContent = "Confirme o seu e-mail";
+          $("bloqueio-plano-texto").textContent =
+            "Enviamos a confirmação para o seu e-mail. Depois de confirmar, "
+            + "entre com e-mail e senha e o espaço da sua igreja é criado.";
+          $("bloqueio-plano").hidden = false;
+          return;
+        }
+        guardarAuthReal(cadastro);
+        await rpcReal("sinodo_criar_igreja", { p_nome: pendente.igreja,
+          p_nome_pessoa: pendente.nome, p_email: emailReal,
+          p_solicitar_teste: solicitouTesteReal, p_areas: areasReais });
+        const usuarioReal = await carregarDadosReais("administrativo");
+        ev.target.reset();
+        if (solicitouTesteReal) {
+          mostrarAcesso();
+          $("bloqueio-plano-titulo").textContent = "Solicitação de 7 dias enviada";
+          $("bloqueio-plano-texto").textContent =
+            "Sua solicitação foi enviada para Desenvolvedor: Angel, K. aprovar, recusar "
+            + "ou ajustar os dias e as áreas liberadas. Fale com a liderança da sua igreja.";
+          $("bloqueio-plano").hidden = false;
+          $("aviso-desenvolvedor").hidden = true;
+          return;
+        }
+        tentarEntrar(usuarioReal, "administrativo");
+      } catch (erro) {
+        $("criar-erro").textContent =
+          "Não consegui criar o espaço agora. Se o e-mail já tiver conta, "
+          + "use a aba Entrar. Confira a internet e tente de novo.";
+        $("criar-erro").hidden = false;
+      }
+    })();
+    return;
+  }
   const email = $("criar-email").value.trim().toLowerCase();
   if (estado.usuarios.some(u => u.email.toLowerCase() === email)) {
     $("criar-erro").textContent = "Já existe acesso com este e-mail. Use a aba Entrar."; $("criar-erro").hidden = false; return;
@@ -1727,7 +2568,6 @@ $("form-criar").addEventListener("submit", ev => {
   const igreja = padroesIgreja({ id: uid(), nome: $("criar-igreja").value.trim(), unidades: ["Sede"],
     planoTipo: null, plano: null, planoValor: null, planoPagamentoEm: null, planoAte: null, planoBloqueado: false,
     aviso: "Graça e Paz! Seja bem-vindo à nossa igreja.",
-    horarios: "Domingo 19h — Culto da família",
     cultos: [{ nome: "Culto da Família", diaSemana: 0, hora: "19:00", unidade: "Sede", endereco: "" }] });
   const usuario = { id: uid(), igrejaId: igreja.id, nome: $("criar-nome").value.trim(),
     email, senha: $("criar-senha").value, tipo: "administrativo", papel: null,
@@ -1760,8 +2600,8 @@ let demoPendente = null;
 document.querySelectorAll("[data-demo]").forEach(botao => botao.addEventListener("click", () => {
   demoPendente = botao.dataset.demo;
   $("demo-senha-rotulo").firstChild.textContent =
-    "Senha da área " + TIPOS[demoPendente] + " da igreja de teste ";
-  $("demo-senha-botao").textContent = "Entrar como " + TIPOS[demoPendente] + " na igreja de teste";
+    "Senha da área " + TIPOS[demoPendente] + " da igreja de exemplo ";
+  $("demo-senha-botao").textContent = "Entrar como " + TIPOS[demoPendente] + " na igreja de exemplo";
   $("demo-senha").value = "";
   $("demo-senha-erro").hidden = true;
   $("form-demo-senha").hidden = false;
@@ -1823,6 +2663,24 @@ $("form-contato-desenvolvedor").addEventListener("submit", ev => {
     erro.hidden = false; sucesso.hidden = true; return;
   }
   erro.hidden = true;
+  if (MODO_REAL) {
+    rpcReal("sinodo_pedir_contato", { p_nome: contato.nome,
+      p_telefone: contato.telefone, p_email: contato.email,
+      p_igreja: contato.igreja, p_cargo: contato.cargo,
+      p_mensagem: contato.mensagem }, CFG_SINODO.supabaseAnonKey)
+      .then(() => {
+        sucesso.textContent = "Pedido de contato registrado. "
+          + "Desenvolvedor: Angel, K. recebe a notificação do seu pedido.";
+        sucesso.hidden = false;
+        $("contato-mensagem").value = "";
+      })
+      .catch(() => {
+        erro.textContent = "Não consegui registrar o pedido agora. "
+          + "Confira a internet e tente de novo.";
+        erro.hidden = false; sucesso.hidden = true;
+      });
+    return;
+  }
   estado.contatosDesenvolvedor = Array.isArray(estado.contatosDesenvolvedor)
     ? estado.contatosDesenvolvedor : [];
   estado.contatosDesenvolvedor.push({ id: uid(), ...contato });
@@ -1834,6 +2692,10 @@ $("form-contato-desenvolvedor").addEventListener("submit", ev => {
 });
 $("botao-sair").addEventListener("click", () => {
   estado.sessaoUsuarioId = null; estado.sessaoArea = null; salvar(); mostrarAcesso();
+  if (MODO_REAL && authReal) {
+    apiReal("/auth/v1/logout", { method: "POST" }).catch(() => {});
+    guardarAuthReal(null); igrejaRealId = null; snapshotRemoto = null;
+  }
 });
 
 /* ---------- navegação ---------- */
@@ -2175,9 +3037,6 @@ function desenharAcesso() {
           : "Suporte, Pastoral e Membro liberados.");
   $("igreja-nome").value = igreja.nome;
   $("igreja-aviso").value = igreja.aviso || "";
-  $("igreja-horarios").value = igreja.horarios || "";
-  $("igreja-cultos").value = (igreja.cultos || []).map(c =>
-    [DIAS_SEMANA[c.diaSemana], c.hora, c.unidade, c.endereco, c.nome].join(" | ")).join("\n");
   $("igreja-pix-chave").value = igreja.pix.chave || "";
   $("igreja-pix-nome").value = igreja.pix.nome || "";
   $("igreja-pix-banco").value = igreja.pix.banco || "";
@@ -2231,7 +3090,7 @@ function desenharAcesso() {
   $("pedidos-senha-vazio").hidden = pedidosSenha.length > 0;
 }
 /* ---------- comunidade (membro e Pastoral; sem jogos) ---------- */
-const DIAS_SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const DIAS_SEMANA = DIAS_SEMANA_CULTOS;
 const daIgreja = lista => { const i = igrejaAtual();
   return i ? (lista || []).filter(item => item.igrejaId === i.id) : []; };
 const ehPastoral = () => !!usuarioAtual() && areaAtual() === "administrativo";
@@ -2258,7 +3117,7 @@ function notificarTodos(titulo, texto) {
     data: hojeISO(), lidaPor: [] });
 }
 function desenharComunidade() {
-  desenharInicio(); desenharMural(); desenharAvisos(); desenharEventos();
+  desenharInicio(); desenharMural(); desenharAvisos(); desenharCultosEventos();
   desenharOracoes(); desenharDevocionalPodcastPix(); desenharFicha(); atualizarBadgeAvisos();
 }
 function atualizarBadgeAvisos() {
@@ -2296,6 +3155,8 @@ function desenharInicio() {
       </form></div>`;
   }).join("");
   const encontro = proximoEncontro(igreja.cultos, daIgreja(estado.eventos), new Date());
+  if (encontro) encontro.endereco = enderecoEncontro(igreja,
+    encontro.unidade, encontro.endereco);
   $("inicio-destaque").innerHTML = encontro ? `<article class="bloco destaque-encontro">
       <img class="foto-congregacao" src="${esc(fotoDaUnidade(encontro.unidade))}"
         alt="Foto da congregação ${esc(encontro.unidade)}">
@@ -2313,7 +3174,8 @@ function desenharInicio() {
   $("inicio-aviso").textContent = avisoRecente
     ? avisoRecente.titulo + " — " + avisoRecente.texto
     : (igreja.aviso || "Graça e Paz! Seja bem-vindo.");
-  $("inicio-horarios").textContent = igreja.horarios || "";
+  /* Horários do início saem da mesma lista da tela Cultos e eventos. */
+  $("inicio-horarios").textContent = textoHorariosCultos(igreja);
   $("inicio-devocional-titulo").textContent = igreja.devocional.titulo || "Devocional do dia";
   $("inicio-devocional-versiculo").textContent = igreja.devocional.versiculo || "";
   $("inicio-podcast-titulo").textContent = igreja.podcast.titulo || "Episódio da semana";
@@ -2459,63 +3321,230 @@ $("botao-ativar-notificacoes").addEventListener("click", async () => {
   } catch (_) { recado("As notificações ficam na caixa de recados do aplicativo."); }
 });
 
-/* eventos */
-function desenharEventos() {
+/* cultos e eventos: um lugar só (Junio, 30/12/2026). A Pastoral
+   cadastra culto semanal e evento com data no mesmo formulário, edita
+   e exclui na mesma lista, e o membro vê igual. O próximo culto ou
+   evento do início, com destaque na véspera e no dia, foto, Waze e
+   Maps, sai desta mesma lista. */
+let editandoCultoEvento = null; /* { tipo: "culto"|"evento", id } */
+let observacaoCultosIgrejaId = null;
+function ajustarFormCultoEvento() {
+  const tipo = $("culto-evento-tipo").value;
+  $("culto-evento-dia-bloco").hidden = tipo !== "culto";
+  $("culto-evento-data-bloco").hidden = tipo !== "evento";
+  $("culto-evento-data").required = tipo === "evento";
+  $("culto-evento-form-titulo").textContent = editandoCultoEvento
+    ? (tipo === "culto" ? "Editar culto semanal" : "Editar evento")
+    : "Cadastrar culto ou evento";
+  $("culto-evento-salvar").textContent = editandoCultoEvento
+    ? "Salvar alterações"
+    : (tipo === "culto" ? "Cadastrar culto" : "Publicar evento");
+  $("culto-evento-cancelar").hidden = !editandoCultoEvento;
+}
+function limparFormCultoEvento(manterTipo) {
+  const tipo = $("culto-evento-tipo").value;
+  editandoCultoEvento = null;
+  $("form-culto-evento").reset();
+  if (manterTipo) $("culto-evento-tipo").value = tipo;
+  $("culto-evento-hora").value = "19:00";
+  $("culto-evento-erro").hidden = true;
   const igreja = igrejaAtual();
-  $("form-evento").hidden = !ehPastoral();
-  const unidadeAtual = $("evento-unidade").value;
-  $("evento-unidade").innerHTML = igreja.unidades.map(u => `<option>${esc(u)}</option>`).join("");
-  if (unidadeAtual) $("evento-unidade").value = unidadeAtual;
+  if (igreja) $("cultos-observacao-campo").value = igreja.horariosObservacao || "";
+  ajustarFormCultoEvento();
+}
+function desenharCultosEventos() {
+  const igreja = igrejaAtual();
+  $("form-culto-evento").hidden = !ehPastoral();
+  const unidadeAtual = $("culto-evento-unidade").value;
+  $("culto-evento-unidade").innerHTML = igreja.unidades
+    .map(u => `<option>${esc(u)}</option>`).join("");
+  if (unidadeAtual && igreja.unidades.includes(unidadeAtual)) {
+    $("culto-evento-unidade").value = unidadeAtual;
+  }
+  if (observacaoCultosIgrejaId !== igreja.id) {
+    observacaoCultosIgrejaId = igreja.id;
+    $("cultos-observacao-campo").value = igreja.horariosObservacao || "";
+  }
+  ajustarFormCultoEvento();
+  const cultos = ordenarCultos(igreja.cultos);
+  $("cultos-vazio").hidden = cultos.length > 0;
+  $("lista-cultos").innerHTML = cultos.map(culto => {
+    const endereco = enderecoEncontro(igreja, culto.unidade, culto.endereco);
+    return `<li>
+    <img class="foto-evento" src="${esc(fotoDaUnidade(culto.unidade))}" alt="">
+    <div class="info"><div class="titulo">⛪ ${esc(culto.nome)}</div>
+    <div class="detalhe">${DIAS_SEMANA[Number(culto.diaSemana)]} às ${esc(culto.hora)}
+      ${culto.unidade ? " · " + esc(culto.unidade) : ""}
+      ${endereco ? "<br>" + esc(endereco) : ""}
+      ${culto.descricao ? "<br>" + esc(culto.descricao) : ""}</div></div>
+    <div class="item-acoes">
+      <button type="button" data-culto-detalhe="${culto.id}">Detalhes</button>
+      ${ehPastoral() ? `<button type="button" data-editar-culto="${culto.id}">Editar</button>
+      <button type="button" class="perigo" data-excluir-culto="${culto.id}">Excluir</button>` : ""}
+    </div></li>`;
+  }).join("");
+  const observacao = $("cultos-observacao");
+  observacao.hidden = !igreja.horariosObservacao;
+  observacao.textContent = igreja.horariosObservacao || "";
   const hoje = hojeISO();
   const eventos = daIgreja(estado.eventos).filter(e => e.data >= hoje)
     .sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora));
   $("eventos-vazio").hidden = eventos.length > 0;
-  $("lista-eventos").innerHTML = eventos.map(evento => `<li>
+  $("lista-eventos").innerHTML = eventos.map(evento => {
+    const endereco = enderecoEncontro(igreja, evento.unidade, evento.endereco);
+    return `<li>
     <img class="foto-evento" src="${esc(fotoDaUnidade(evento.unidade))}" alt="">
     <div class="info"><div class="titulo">📅 ${esc(evento.titulo)}
       ${evento.exemplo ? '<span class="etiqueta">EXEMPLO</span>' : ""}</div>
     <div class="detalhe">${dataBR(evento.data)} às ${esc(evento.hora)} · ${esc(evento.unidade)}
-      ${evento.endereco ? "<br>" + esc(evento.endereco) : ""}</div></div>
+      ${endereco ? "<br>" + esc(endereco) : ""}
+      ${evento.descricao ? "<br>" + esc(evento.descricao) : ""}</div></div>
     <div class="item-acoes">
       <button type="button" data-evento="${evento.id}">Detalhes</button>
-      ${ehPastoral() ? `<button type="button" class="perigo" data-excluir-evento="${evento.id}">Excluir</button>` : ""}
-    </div></li>`).join("");
+      ${ehPastoral() ? `<button type="button" data-editar-evento="${evento.id}">Editar</button>
+      <button type="button" class="perigo" data-excluir-evento="${evento.id}">Excluir</button>` : ""}
+    </div></li>`;
+  }).join("");
 }
-$("form-evento").addEventListener("submit", ev => {
-  ev.preventDefault();
-  const igreja = igrejaAtual();
-  estado.eventos = estado.eventos || [];
-  const evento = { id: uid(), igrejaId: igreja.id, titulo: $("evento-titulo").value.trim(),
-    data: $("evento-data").value, hora: $("evento-hora").value || "19:00",
-    unidade: $("evento-unidade").value,
-    endereco: $("evento-endereco").value.trim()
-      || ((igreja.unidadesInfo || {})[$("evento-unidade").value] || {}).endereco || "",
-    descricao: $("evento-descricao").value.trim(), exemplo: false };
-  estado.eventos.push(evento);
-  notificarTodos("Novo evento: " + evento.titulo,
-    dataBR(evento.data) + " às " + evento.hora + " · " + evento.unidade);
-  ev.target.reset(); $("evento-hora").value = "19:00";
-  salvar(); desenharComunidade(); recado("Evento publicado!");
-});
-$("lista-eventos").addEventListener("click", ev => {
-  const detalhes = ev.target.closest("button[data-evento]");
-  const excluir = ev.target.closest("button[data-excluir-evento]");
-  if (detalhes) {
-    const evento = estado.eventos.find(e => e.id === detalhes.dataset.evento); if (!evento) return;
-    $("evento-detalhe").innerHTML = `<article class="bloco destaque-encontro">
-      <img class="foto-congregacao" src="${esc(fotoDaUnidade(evento.unidade))}"
-        alt="Foto da congregação ${esc(evento.unidade)}">
-      <h3>${esc(evento.titulo)}</h3>
-      <p>${dataBR(evento.data)} às ${esc(evento.hora)} · ${esc(evento.unidade)}
-        ${evento.endereco ? "<br>" + esc(evento.endereco) : ""}
-        ${evento.descricao ? "<br>" + esc(evento.descricao) : ""}</p>
-      ${botoesRota(evento.endereco)}
+function mostrarDetalheEncontro(detalhe) {
+  $("evento-detalhe").innerHTML = `<article class="bloco destaque-encontro">
+      <img class="foto-congregacao" src="${esc(fotoDaUnidade(detalhe.unidade))}"
+        alt="Foto da congregação ${esc(detalhe.unidade)}">
+      <h3>${esc(detalhe.titulo)}</h3>
+      <p>${esc(detalhe.quando)}${detalhe.unidade ? " · " + esc(detalhe.unidade) : ""}
+        ${detalhe.endereco ? "<br>" + esc(detalhe.endereco) : ""}
+        ${detalhe.descricao ? "<br>" + esc(detalhe.descricao) : ""}</p>
+      ${botoesRota(detalhe.endereco)}
       <div class="acoes"><button type="button" class="botao claro" id="fechar-evento-detalhe">Fechar</button></div>
     </article>`;
-    $("fechar-evento-detalhe").addEventListener("click", () => { $("evento-detalhe").innerHTML = ""; });
-    $("evento-detalhe").scrollIntoView({ behavior: "smooth", block: "start" });
-  } else if (excluir && confirm("Excluir este evento?")) {
+  $("fechar-evento-detalhe").addEventListener("click",
+    () => { $("evento-detalhe").innerHTML = ""; });
+  $("evento-detalhe").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function preencherFormCultoEvento(tipo, item) {
+  const igreja = igrejaAtual();
+  editandoCultoEvento = { tipo, id: item.id };
+  $("culto-evento-tipo").value = tipo;
+  $("culto-evento-titulo").value = tipo === "culto" ? item.nome : item.titulo;
+  if (tipo === "culto") $("culto-evento-dia").value = String(item.diaSemana);
+  else $("culto-evento-data").value = item.data || "";
+  $("culto-evento-hora").value = item.hora || "19:00";
+  if (item.unidade && igreja.unidades.includes(item.unidade)) {
+    $("culto-evento-unidade").value = item.unidade;
+  }
+  $("culto-evento-endereco").value = item.endereco || "";
+  $("culto-evento-descricao").value = item.descricao || "";
+  $("cultos-observacao-campo").value = igreja.horariosObservacao || "";
+  $("culto-evento-erro").hidden = true;
+  ajustarFormCultoEvento();
+  $("form-culto-evento").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("culto-evento-tipo").addEventListener("change", ajustarFormCultoEvento);
+$("culto-evento-cancelar").addEventListener("click",
+  () => limparFormCultoEvento(true));
+$("form-culto-evento").addEventListener("submit", ev => {
+  ev.preventDefault();
+  const igreja = igrejaAtual();
+  const tipo = $("culto-evento-tipo").value;
+  const titulo = $("culto-evento-titulo").value.trim();
+  const hora = normalizarHoraCulto($("culto-evento-hora").value) || "19:00";
+  const unidade = $("culto-evento-unidade").value || igreja.unidades[0];
+  const endereco = $("culto-evento-endereco").value.trim()
+    || enderecoEncontro(igreja, unidade, "");
+  const descricao = $("culto-evento-descricao").value.trim();
+  const erro = $("culto-evento-erro");
+  if (!titulo) {
+    erro.textContent = "Escreva o nome do culto ou do evento.";
+    erro.hidden = false; return;
+  }
+  if (tipo === "evento" && !$("culto-evento-data").value) {
+    erro.textContent = "Escolha a data do evento.";
+    erro.hidden = false; return;
+  }
+  erro.hidden = true;
+  igreja.horariosObservacao = $("cultos-observacao-campo").value.trim();
+  let recadoTexto;
+  if (tipo === "culto") {
+    const dados = { nome: titulo, diaSemana: Number($("culto-evento-dia").value),
+      hora, unidade, endereco, descricao };
+    const existente = editandoCultoEvento && editandoCultoEvento.tipo === "culto"
+      ? igreja.cultos.find(c => c.id === editandoCultoEvento.id) : null;
+    if (existente) Object.assign(existente, dados);
+    else igreja.cultos.push({ id: uid(), ...dados });
+    recadoTexto = existente
+      ? "Culto atualizado. O membro já vê o horário novo."
+      : "Culto salvo. Já aparece para os membros.";
+  } else {
+    estado.eventos = estado.eventos || [];
+    const dados = { titulo, data: $("culto-evento-data").value, hora,
+      unidade, endereco, descricao };
+    const existente = editandoCultoEvento && editandoCultoEvento.tipo === "evento"
+      ? estado.eventos.find(e => e.id === editandoCultoEvento.id) : null;
+    if (existente) {
+      Object.assign(existente, dados);
+      recadoTexto = "Evento atualizado. O membro já vê a data nova.";
+    } else {
+      const evento = { id: uid(), igrejaId: igreja.id, ...dados, exemplo: false };
+      estado.eventos.push(evento);
+      notificarTodos("Novo evento: " + evento.titulo,
+        dataBR(evento.data) + " às " + evento.hora + " · " + evento.unidade);
+      recadoTexto = "Evento publicado!";
+    }
+  }
+  salvar();
+  limparFormCultoEvento(true);
+  $("evento-detalhe").innerHTML = "";
+  desenharComunidade();
+  recado(recadoTexto);
+});
+$("lista-cultos").addEventListener("click", ev => {
+  const igreja = igrejaAtual();
+  const detalhes = ev.target.closest("button[data-culto-detalhe]");
+  const editar = ev.target.closest("button[data-editar-culto]");
+  const excluir = ev.target.closest("button[data-excluir-culto]");
+  if (detalhes) {
+    const culto = igreja.cultos.find(c => c.id === detalhes.dataset.cultoDetalhe);
+    if (!culto) return;
+    mostrarDetalheEncontro({ titulo: culto.nome,
+      quando: "Toda semana, " + DIAS_SEMANA[Number(culto.diaSemana)]
+        + " às " + culto.hora,
+      unidade: culto.unidade,
+      endereco: enderecoEncontro(igreja, culto.unidade, culto.endereco),
+      descricao: culto.descricao || "" });
+  } else if (editar && ehPastoral()) {
+    const culto = igreja.cultos.find(c => c.id === editar.dataset.editarCulto);
+    if (culto) preencherFormCultoEvento("culto", culto);
+  } else if (excluir && ehPastoral() && confirm("Excluir este culto semanal?")) {
+    igreja.cultos = igreja.cultos.filter(c => c.id !== excluir.dataset.excluirCulto);
+    if (editandoCultoEvento && editandoCultoEvento.id === excluir.dataset.excluirCulto) {
+      limparFormCultoEvento(true);
+    }
+    $("evento-detalhe").innerHTML = "";
+    salvar(); desenharComunidade(); recado("Culto excluído.");
+  }
+});
+$("lista-eventos").addEventListener("click", ev => {
+  const igreja = igrejaAtual();
+  const detalhes = ev.target.closest("button[data-evento]");
+  const editar = ev.target.closest("button[data-editar-evento]");
+  const excluir = ev.target.closest("button[data-excluir-evento]");
+  if (detalhes) {
+    const evento = estado.eventos.find(e => e.id === detalhes.dataset.evento);
+    if (!evento) return;
+    mostrarDetalheEncontro({ titulo: evento.titulo,
+      quando: dataBR(evento.data) + " às " + evento.hora,
+      unidade: evento.unidade,
+      endereco: enderecoEncontro(igreja, evento.unidade, evento.endereco),
+      descricao: evento.descricao || "" });
+  } else if (editar && ehPastoral()) {
+    const evento = estado.eventos.find(e => e.id === editar.dataset.editarEvento);
+    if (evento) preencherFormCultoEvento("evento", evento);
+  } else if (excluir && ehPastoral() && confirm("Excluir este evento?")) {
     estado.eventos = estado.eventos.filter(e => e.id !== excluir.dataset.excluirEvento);
+    if (editandoCultoEvento && editandoCultoEvento.id === excluir.dataset.excluirEvento) {
+      limparFormCultoEvento(true);
+    }
+    $("evento-detalhe").innerHTML = "";
     salvar(); desenharComunidade(); recado("Evento excluído.");
   }
 });
@@ -2762,6 +3791,20 @@ const apagarAudioPodcast = id =>
 async function fonteAudioEpisodio(episodio) {
   if (!episodio) return "";
   if (episodio.audioUrl) return episodio.audioUrl;
+  if (MODO_REAL && episodio.audioCaminho) {
+    if (urlsAudioPodcast.has(episodio.audioCaminho)) {
+      return urlsAudioPodcast.get(episodio.audioCaminho);
+    }
+    try {
+      const assinado = await apiReal(
+        "/storage/v1/object/sign/sinodo-podcast/" + episodio.audioCaminho,
+        { method: "POST", body: JSON.stringify({ expiresIn: 3600 }) });
+      const url = CFG_SINODO.supabaseUrl + "/storage/v1"
+        + (assinado.signedURL || assinado.signedUrl || "");
+      urlsAudioPodcast.set(episodio.audioCaminho, url);
+      return url;
+    } catch (_) { return ""; }
+  }
   if (!episodio.audioId) return "";
   if (urlsAudioPodcast.has(episodio.audioId)) return urlsAudioPodcast.get(episodio.audioId);
   const arquivo = await lerAudioPodcast(episodio.audioId).catch(() => null);
@@ -2933,11 +3976,22 @@ $("form-podcast").addEventListener("submit", async ev => {
     publicado: true, semana: $("podcast-novo-semana").checked,
     criadoEm: new Date().toISOString(), exemplo: false };
   try {
-    if (arquivo) await guardarAudioPodcast(episodio.audioId, arquivo);
+    if (arquivo && MODO_REAL && igreja.id === igrejaRealId) {
+      const extensao = (arquivo.name.split(".").pop() || "mp3").toLowerCase();
+      episodio.audioCaminho = igreja.id + "/" + episodio.id + "." + extensao;
+      episodio.audioId = "";
+      await apiReal("/storage/v1/object/sinodo-podcast/" + episodio.audioCaminho,
+        { method: "POST",
+          headers: { "Content-Type": arquivo.type || "audio/mpeg",
+            "x-upsert": "true" },
+          body: arquivo });
+    } else if (arquivo) await guardarAudioPodcast(episodio.audioId, arquivo);
   } catch (_) {
     botao.disabled = false; botao.textContent = "Publicar para os membros";
-    erro("Não consegui guardar o áudio neste aparelho. "
-      + "Pode ser falta de espaço. Tente um arquivo menor.");
+    erro(MODO_REAL && igreja.id === igrejaRealId
+      ? "Não consegui enviar o áudio para o banco agora. Confira a internet e tente de novo."
+      : "Não consegui guardar o áudio neste aparelho. "
+        + "Pode ser falta de espaço. Tente um arquivo menor.");
     return;
   }
   const semanaAnterior = episodioDaSemana(igreja);
@@ -2961,7 +4015,7 @@ $("form-podcast").addEventListener("submit", async ev => {
   limparPreviaPodcast();
   botao.disabled = false; botao.textContent = "Publicar para os membros";
   desenharComunidade();
-  recado("Episódio publicado para os membros neste aparelho (teste). 🎙️");
+  recado("Episódio publicado para os membros. 🎙️");
 });
 $("lista-podcast-pastoral").addEventListener("click", async ev => {
   if (!ehPastoral()) return;
@@ -2994,6 +4048,11 @@ $("lista-podcast-pastoral").addEventListener("click", async ev => {
       const url = urlsAudioPodcast.get(episodio.audioId);
       if (url) { URL.revokeObjectURL(url); urlsAudioPodcast.delete(episodio.audioId); }
       await apagarAudioPodcast(episodio.audioId);
+    }
+    if (MODO_REAL && episodio.audioCaminho) {
+      urlsAudioPodcast.delete(episodio.audioCaminho);
+      await apiReal("/storage/v1/object/sinodo-podcast/"
+        + episodio.audioCaminho, { method: "DELETE" }).catch(() => {});
     }
     desenharComunidade();
     recado("Episódio apagado.");
@@ -3035,7 +4094,7 @@ function desenharControlesLogoDocumento() {
   previa.hidden = !logo;
   if (logo) previa.src = logo; else previa.removeAttribute("src");
   $("documento-logo-status").textContent = logoIgreja
-    ? "Logo da instituição guardada neste aparelho. Enviar outra imagem troca a logo."
+    ? "Logo da instituição guardada. Enviar outra imagem troca a logo."
     : "Nenhuma logo enviada ainda. Sem logo, o documento continua limpo.";
   $("botao-trocar-logo-documento").hidden = !logoIgreja;
   $("botao-remover-logo-documento").hidden = !logoIgreja;
@@ -3044,7 +4103,7 @@ function desenharControlesLogoDocumento() {
   if (imagemIgreja) previaImagem.src = imagemIgreja;
   else previaImagem.removeAttribute("src");
   $("documento-imagem-status").textContent = imagemIgreja
-    ? "Imagem personalizada guardada neste aparelho para a marca d'água, o cabeçalho e o rodapé."
+    ? "Imagem personalizada guardada para a marca d'água, o cabeçalho e o rodapé."
     : "Sem imagem personalizada: a marca d'água usa a logo da instituição.";
   $("botao-remover-imagem-documento").hidden = !imagemIgreja;
   const p = documentoPersonalizacao;
@@ -3743,7 +4802,7 @@ async function guardarImagemDocumento(campo, arquivo, rotulo) {
     return;
   }
   atualizarPreviaDocumento(false);
-  recado(anterior ? rotulo + " trocada." : rotulo + " guardada neste aparelho.");
+  recado(anterior ? rotulo + " trocada." : rotulo + " guardada.");
 }
 $("documento-logo-arquivo").addEventListener("change", async () => {
   if (!ehPastoral()) return;
@@ -3880,6 +4939,9 @@ $("form-ficha").addEventListener("submit", ev => {
     comoConheceu: $("ficha-como-conheceu").value.trim()
   };
   salvar(); atualizarTudo(); recado("Ficha salva. Obrigado!");
+  if (MODO_REAL && igrejaAtual() && igrejaAtual().id === igrejaRealId) {
+    rpcReal("sinodo_atualizar_meu_nome", { p_nome: usuario.nome }).catch(() => {});
+  }
 });
 
 /* busca interna */
@@ -3889,7 +4951,7 @@ function itensDeBusca() {
     { titulo: "Início", texto: "próximo culto aniversário aviso", tela: "inicio" },
     { titulo: "Mural da comunidade", texto: "postagens curtidas comentários", tela: "mural" },
     { titulo: "Avisos e notificações", texto: "avisos recados notificações", tela: "avisos" },
-    { titulo: "Eventos", texto: "eventos agenda", tela: "eventos" },
+    { titulo: "Cultos e eventos", texto: "cultos eventos agenda horários domingo", tela: "eventos" },
     { titulo: "Pedidos de oração", texto: "oração orar pedido", tela: "oracao" },
     { titulo: "Devocional diário", texto: igreja.devocional.titulo + " " + igreja.devocional.versiculo, tela: "devocional" },
     { titulo: "Podcast da igreja",
@@ -3921,6 +4983,10 @@ function itensDeBusca() {
   }
   daIgreja(estado.avisos).forEach(a =>
     itens.push({ titulo: "Aviso: " + a.titulo, texto: a.texto, tela: "avisos" }));
+  ordenarCultos(igreja.cultos).forEach(c =>
+    itens.push({ titulo: "Culto: " + c.nome,
+      texto: [c.nome, DIAS_SEMANA[Number(c.diaSemana)], c.hora, c.unidade,
+        c.descricao || ""].join(" "), tela: "eventos" }));
   daIgreja(estado.eventos).filter(e => e.data >= hojeISO()).forEach(e =>
     itens.push({ titulo: "Evento: " + e.titulo, texto: e.descricao + " " + e.unidade, tela: "eventos" }));
   daIgreja(estado.postagens).forEach(p =>
@@ -3946,18 +5012,9 @@ $("form-igreja").addEventListener("submit", ev => {
   const igreja = igrejaAtual();
   igreja.nome = $("igreja-nome").value.trim();
   igreja.aviso = $("igreja-aviso").value.trim();
-  igreja.horarios = $("igreja-horarios").value.trim();
-  const linhas = $("igreja-cultos").value.split("\n").map(l => l.trim()).filter(Boolean);
-  const cultos = [];
-  linhas.forEach(linha => {
-    const partes = linha.split("|").map(parte => parte.trim());
-    const dia = DIAS_SEMANA.findIndex(d => semAcento(d) === semAcento(partes[0] || ""));
-    if (dia < 0 || !partes[1]) return;
-    cultos.push({ nome: partes[4] || "Culto", diaSemana: dia, hora: partes[1],
-      unidade: partes[2] || igreja.unidades[0], endereco: partes[3] || "" });
-  });
-  if (cultos.length) igreja.cultos = cultos;
-  /* Devocional é publicado na tela Devocional, não aqui. */
+  /* Cultos e eventos ficam em um lugar só, na tela Cultos e eventos;
+     salvar os dados da igreja não mexe nos horários (Junio, 30/12/2026).
+     Devocional é publicado na tela Devocional, não aqui. */
   igreja.pix = { chave: $("igreja-pix-chave").value.trim(),
     nome: $("igreja-pix-nome").value.trim(), banco: $("igreja-pix-banco").value.trim() };
   salvar(); atualizarTudo(); recado("Dados da igreja salvos.");
@@ -4113,7 +5170,16 @@ $("botao-exportar-fichas").addEventListener("click", () => {
 $("lista-usuarios").addEventListener("change", ev => {
   const select = ev.target.closest("select[data-papel]"); if (!select) return;
   const pessoa = estado.usuarios.find(u => u.id === select.dataset.papel);
-  if (pessoa) { pessoa.papel = select.value; salvar(); atualizarTudo(); recado("Papel de " + pessoa.nome + " atualizado."); }
+  if (pessoa) {
+    pessoa.papel = select.value; salvar(); atualizarTudo();
+    recado("Papel de " + pessoa.nome + " atualizado.");
+    if (MODO_REAL && igrejaAtual() && igrejaAtual().id === igrejaRealId) {
+      rpcReal("sinodo_conceder_acesso", { p_igreja: igrejaRealId,
+        p_email: pessoa.email, p_nome: pessoa.nome, p_tipo: pessoa.tipo,
+        p_papel: pessoa.papel }).catch(() =>
+          recado("Não consegui guardar o papel no banco agora."));
+    }
+  }
 });
 function abrirRedefinirSenhaPastoral(usuarioId) {
   if (!ehPastoral()) return;
@@ -4140,6 +5206,12 @@ $("lista-usuarios").addEventListener("click", ev => {
   if (pessoa && confirm("Retirar o acesso de " + pessoa.nome + " ao caixa?")) {
     estado.usuarios = estado.usuarios.filter(u => u.id !== pessoa.id);
     salvar(); atualizarTudo(); recado("Acesso retirado.");
+    if (MODO_REAL && igrejaAtual() && igrejaAtual().id === igrejaRealId) {
+      rpcReal("sinodo_conceder_acesso", { p_igreja: igrejaRealId,
+        p_email: pessoa.email, p_nome: pessoa.nome, p_tipo: null,
+        p_papel: null }).catch(() =>
+          recado("Não consegui retirar o acesso no banco agora."));
+    }
   }
 });
 $("lista-pedidos-senha").addEventListener("click", ev => {
@@ -4161,6 +5233,28 @@ $("cancelar-redefinir-senha").addEventListener("click", () => {
 $("form-redefinir-senha-pastoral").addEventListener("submit", ev => {
   ev.preventDefault();
   if (!ehPastoral()) return;
+  if (MODO_REAL && igrejaAtual() && igrejaAtual().id === igrejaRealId) {
+    const pessoaReal = estado.usuarios.find(u =>
+      u.id === $("redefinir-usuario-id").value);
+    if (!pessoaReal) return;
+    (async () => {
+      try {
+        await authRealRecuperar(pessoaReal.email);
+        (estado.pedidosSenha || []).forEach(pedido => {
+          if (pedido.usuarioId === pessoaReal.id) pedido.status = "atendido";
+        });
+        salvar();
+        $("form-redefinir-senha-pastoral").hidden = true;
+        atualizarTudo();
+        recado("Link de redefinição enviado para o e-mail de " + pessoaReal.nome + ".");
+      } catch (_) {
+        $("redefinir-erro").textContent =
+          "Não consegui enviar o link agora. Confira a internet e tente de novo.";
+        $("redefinir-erro").hidden = false;
+      }
+    })();
+    return;
+  }
   const igreja = igrejaAtual();
   const pessoa = estado.usuarios.find(u =>
     u.id === $("redefinir-usuario-id").value && u.igrejaId === igreja.id);
@@ -4182,6 +5276,38 @@ $("form-redefinir-senha-pastoral").addEventListener("submit", ev => {
 $("form-usuario").addEventListener("submit", ev => {
   ev.preventDefault();
   const igreja = igrejaAtual();
+  if (MODO_REAL && igreja && igreja.id === igrejaRealId) {
+    const emailReal = $("usuario-email").value.trim().toLowerCase();
+    const tipoReal = $("usuario-tipo").value;
+    const nomeReal = $("usuario-nome").value.trim();
+    const senhaReal = $("usuario-senha").value;
+    if (estado.usuarios.some(u => u.igrejaId === igreja.id
+        && u.email.toLowerCase() === emailReal)) {
+      $("usuario-erro").textContent = "Já existe acesso com este e-mail.";
+      $("usuario-erro").hidden = false; return;
+    }
+    (async () => {
+      try {
+        await authRealCadastrar(emailReal, senhaReal, nomeReal).catch(() => {});
+        const numero = await rpcReal("sinodo_conceder_acesso", {
+          p_igreja: igrejaRealId, p_email: emailReal, p_nome: nomeReal,
+          p_tipo: tipoReal,
+          p_papel: tipoReal === "financeiro" ? $("usuario-papel").value : null });
+        const usuarioReal = await carregarDadosReais("administrativo");
+        estado.sessaoUsuarioId = usuarioReal.id;
+        $("usuario-erro").hidden = true; ev.target.reset(); salvar(); atualizarTudo();
+        recado("Pessoa autorizada."
+          + (numero ? " Número de registro: " + numero + "." : "")
+          + " Entregue o e-mail e a senha inicial a ela.");
+      } catch (_) {
+        $("usuario-erro").textContent =
+          "Não consegui autorizar no banco agora. Confira e-mail, senha inicial "
+          + "e internet, e tente de novo.";
+        $("usuario-erro").hidden = false;
+      }
+    })();
+    return;
+  }
   const email = $("usuario-email").value.trim().toLowerCase();
   if (estado.usuarios.some(u => u.email.toLowerCase() === email)) {
     $("usuario-erro").textContent = "Já existe acesso com este e-mail."; $("usuario-erro").hidden = false; return;
@@ -4249,6 +5375,26 @@ $("botao-area-dono").addEventListener("click", () => {
 });
 $("form-dono-senha").addEventListener("submit", ev => {
   ev.preventDefault();
+  if (MODO_REAL) {
+    (async () => {
+      try {
+        await authRealEntrar($("dono-email").value.trim().toLowerCase(),
+          $("dono-senha").value);
+        const ehDono = await rpcReal("sinodo_eh_dono", {});
+        if (!ehDono) throw new Error("sem acesso");
+        donoReal = true; donoAutenticado = true;
+        await carregarDonoReal();
+        $("form-dono-senha").hidden = true;
+        mostrarDono();
+      } catch (_) {
+        guardarAuthReal(null); donoReal = false;
+        $("dono-senha-erro").textContent =
+          "E-mail ou senha de Desenvolvedor: Angel, K. inválidos. Tente novamente.";
+        $("dono-senha-erro").hidden = false;
+      }
+    })();
+    return;
+  }
   if ($("dono-senha").value !== SENHA_DONO_TESTE) {
     $("dono-senha-erro").textContent = "Senha de Desenvolvedor: Angel, K. inválida. Tente novamente.";
     $("dono-senha-erro").hidden = false;
@@ -4261,6 +5407,10 @@ $("form-dono-senha").addEventListener("submit", ev => {
 $("botao-sair-dono").addEventListener("click", () => {
   donoAutenticado = false;
   mostrarAcesso();
+  if (MODO_REAL && donoReal) {
+    apiReal("/auth/v1/logout", { method: "POST" }).catch(() => {});
+    guardarAuthReal(null); donoReal = false; snapshotDono = null;
+  }
 });
 function mostrarDono() {
   if (!donoAutenticado) { mostrarAcesso(); return; }
@@ -4625,6 +5775,30 @@ $("lista-dono-pedidos-senha").addEventListener("click", ev => {
 $("form-dono-redefinir-senha").addEventListener("submit", ev => {
   ev.preventDefault();
   if (!donoAutenticado) return;
+  if (MODO_REAL && donoReal) {
+    const pastorReal = estado.usuarios.find(u =>
+      u.id === $("dono-redefinir-pastor").value && u.tipo === "administrativo");
+    if (!pastorReal) return;
+    (async () => {
+      try {
+        await authRealRecuperar(pastorReal.email);
+        (estado.pedidosSenha || []).forEach(pedido => {
+          if (pedido.usuarioId === pastorReal.id) pedido.status = "atendido";
+        });
+        salvar(); desenharDono();
+        $("dono-redefinir-erro").hidden = true;
+        $("dono-redefinir-sucesso").textContent =
+          "Link de redefinição enviado para o e-mail de " + pastorReal.nome + ".";
+        $("dono-redefinir-sucesso").hidden = false;
+      } catch (_) {
+        $("dono-redefinir-sucesso").hidden = true;
+        $("dono-redefinir-erro").textContent =
+          "Não consegui enviar o link agora. Confira a internet e tente de novo.";
+        $("dono-redefinir-erro").hidden = false;
+      }
+    })();
+    return;
+  }
   const pastor = estado.usuarios.find(u =>
     u.id === $("dono-redefinir-pastor").value && u.tipo === "administrativo");
   if (!pastor
@@ -4803,7 +5977,6 @@ $("form-dono-igreja").addEventListener("submit", ev => {
   igreja = padroesIgreja({ id: uid(), nome, unidades: ["Sede"],
     planoTipo, plano, planoValor: valor, planoPagamentoEm: pagamentoEm, planoAte: vencimento,
     planoBloqueado: false, aviso: "Graça e Paz! Seja bem-vindo à nossa igreja.",
-    horarios: "Domingo 19h — Culto da família",
     cultos: [{ nome: "Culto da Família", diaSemana: 0, hora: "19:00", unidade: "Sede", endereco: "" }] });
   if (emTeste) iniciarTeste(igreja, hojeISO(), testeDias, testeAreas);
   estado.igrejas.push(igreja);
@@ -4884,6 +6057,28 @@ $("form-dono-igreja").addEventListener("submit", ev => {
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
-const sessao = usuarioAtual();
-if (sessao) tentarEntrar(sessao); else mostrarAcesso();
+ajustarTextosReais();
+const parametrosHash = new URLSearchParams(location.hash.replace(/^#/, ""));
+if (MODO_REAL && parametrosHash.get("type") === "recovery"
+    && parametrosHash.get("access_token")) {
+  tokenRecuperacaoReal = parametrosHash.get("access_token");
+  mostrarAcesso();
+  $("form-esqueci-senha").hidden = true;
+  $("form-codigo-senha").hidden = false;
+  document.querySelector("#form-codigo-senha h2").textContent = "Criar senha nova";
+  $("codigo-email").closest("label").hidden = true;
+  $("codigo-email").required = false;
+  $("codigo-redefinicao").closest("label").hidden = true;
+  $("codigo-redefinicao").required = false;
+  $("codigo-nova-senha").focus();
+} else {
+  const sessao = usuarioAtual();
+  if (MODO_REAL && authReal && sessao && sessao.igrejaId
+      && ehUuid(sessao.igrejaId) && !sessao.igrejaId.startsWith("igreja-exemplo")) {
+    carregarDadosReais()
+      .then(usuarioReal => tentarEntrar(usuarioReal, estado.sessaoArea))
+      .catch(() => { guardarAuthReal(null); mostrarAcesso(); });
+  } else if (sessao) tentarEntrar(sessao);
+  else mostrarAcesso();
+}
 }

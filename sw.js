@@ -1,7 +1,7 @@
 /* SINODO: cópia leve guardada no celular, para abrir como aplicativo
    instalado e continuar abrindo sem internet. Para publicar versão
    nova, troque o número no nome do cache e envie este arquivo junto. */
-const CACHE = "sinodo-v17-2026-12-30-registro-membro-instalavel";
+const CACHE = "sinodo-v19-2026-12-30-banco-real-instalavel";
 const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "config.js",
   "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
   "apple-touch-icon.png", "manifest.webmanifest"];
