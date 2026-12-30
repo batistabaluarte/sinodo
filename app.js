@@ -128,6 +128,123 @@ function normalizarDevocional(dados, hoje) {
   if (!titulo || !texto || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
   return { titulo, versiculo, texto, data, publicado: true };
 }
+/* Número de registro único do membro (Junio, 30/12/2026):
+   exemplo 02.026.001-01. O primeiro zero só preenche espaço, depois
+   vem o ano do cadastro (2026 vira 02.026), os três números seguintes
+   são pessoais do membro (001, 002 até 999) e os dois últimos são o
+   bloco: passou de 999 cadastros no mesmo ano e na mesma igreja, o
+   bloco muda de 01 para 02 e cabem mais 999, e assim por diante.
+   Vale para quem está na lista de membros e fichas (Pastoral e
+   Membro); quem é só Suporte não recebe número de membro. */
+function ehMembroRegistravel(usuario) {
+  return !!usuario && (usuario.tipo === "administrativo" || usuario.tipo === "membro");
+}
+function anoCadastroMembro(usuario, hoje) {
+  const bruto = usuario && (usuario.cadastroEm || usuario.criadoEm
+    || usuario.dataCadastro || usuario.registradoEm);
+  const ano = Number(String(bruto || "").slice(0, 4));
+  if (Number.isInteger(ano) && ano >= 1000 && ano <= 9999) return ano;
+  const ref = Number(String(hoje || "").slice(0, 4));
+  return Number.isInteger(ref) && ref >= 1000 ? ref : new Date().getFullYear();
+}
+function formatarNumeroRegistro(ano, sequencia) {
+  const a = Number(ano), seq = Number(sequencia);
+  if (!Number.isInteger(a) || a < 1000 || a > 9999
+      || !Number.isInteger(seq) || seq < 1) return "";
+  const prefixo = "0" + String(a).padStart(4, "0");
+  const pessoal = ((seq - 1) % 999) + 1;
+  const bloco = Math.floor((seq - 1) / 999) + 1;
+  return prefixo.slice(0, 2) + "." + prefixo.slice(2) + "."
+    + String(pessoal).padStart(3, "0") + "-"
+    + String(bloco).padStart(2, "0");
+}
+function analisarNumeroRegistro(numero) {
+  const partes = String(numero || "").trim()
+    .match(/^(\d{2})\.(\d{3})\.(\d{3})-(\d{2,})$/);
+  if (!partes || partes[1][0] !== "0") return null;
+  const ano = Number((partes[1] + partes[2]).slice(1));
+  const pessoal = Number(partes[3]), bloco = Number(partes[4]);
+  if (!ano || pessoal < 1 || pessoal > 999 || bloco < 1) return null;
+  return { ano, pessoal, bloco, sequencia: (bloco - 1) * 999 + pessoal };
+}
+function maiorSequenciaRegistro(usuarios, igrejaId, ano, ignorarId) {
+  let maior = 0;
+  (usuarios || []).forEach(usuario => {
+    if (!ehMembroRegistravel(usuario) || usuario.igrejaId !== igrejaId
+        || (ignorarId && usuario.id === ignorarId)) return;
+    const analisado = analisarNumeroRegistro(usuario.numeroRegistro);
+    if (analisado && analisado.ano === Number(ano)) {
+      maior = Math.max(maior, analisado.sequencia);
+    } else if (Number(usuario.registroAno) === Number(ano)
+        && Number.isInteger(Number(usuario.registroSequencia))) {
+      maior = Math.max(maior, Number(usuario.registroSequencia));
+    }
+  });
+  return maior;
+}
+function proximoNumeroRegistro(usuarios, igrejaId, ano) {
+  return formatarNumeroRegistro(ano,
+    maiorSequenciaRegistro(usuarios, igrejaId, ano) + 1);
+}
+function atribuirNumeroRegistro(usuario, usuarios, hoje) {
+  if (!ehMembroRegistravel(usuario)) return "";
+  const lista = usuarios || [];
+  const atual = analisarNumeroRegistro(usuario.numeroRegistro);
+  const repetido = atual && lista.some(outro => outro !== usuario
+    && outro.id !== usuario.id && ehMembroRegistravel(outro)
+    && outro.igrejaId === usuario.igrejaId
+    && analisarNumeroRegistro(outro.numeroRegistro)
+    && analisarNumeroRegistro(outro.numeroRegistro).ano === atual.ano
+    && analisarNumeroRegistro(outro.numeroRegistro).sequencia === atual.sequencia);
+  if (atual && !repetido) {
+    usuario.registroAno = atual.ano;
+    usuario.registroSequencia = atual.sequencia;
+    return usuario.numeroRegistro;
+  }
+  const ano = atual && repetido ? atual.ano : anoCadastroMembro(usuario, hoje);
+  const sequencia = maiorSequenciaRegistro(lista, usuario.igrejaId, ano,
+    usuario.id) + 1;
+  usuario.numeroRegistro = formatarNumeroRegistro(ano, sequencia);
+  usuario.registroAno = ano;
+  usuario.registroSequencia = sequencia;
+  if (!usuario.cadastroEm) {
+    usuario.cadastroEm = hoje || new Date().toISOString().slice(0, 10);
+  }
+  return usuario.numeroRegistro;
+}
+/* Membro antigo sem número recebe na ordem de cadastro (ordem da
+   lista), sem repetir na mesma igreja e ano. Número válido já
+   existente é reservado antes, para ninguém perder o seu. */
+function garantirNumerosRegistro(usuarios, hoje) {
+  const lista = usuarios || [];
+  const reservados = new Set();
+  lista.forEach(usuario => {
+    if (!ehMembroRegistravel(usuario)) return;
+    const analisado = analisarNumeroRegistro(usuario.numeroRegistro);
+    if (!analisado) return;
+    const chave = usuario.igrejaId + "|" + analisado.ano + "|" + analisado.sequencia;
+    if (reservados.has(chave)) return;
+    reservados.add(chave);
+    usuario.registroAno = analisado.ano;
+    usuario.registroSequencia = analisado.sequencia;
+  });
+  lista.forEach(usuario => {
+    if (!ehMembroRegistravel(usuario)) return;
+    const analisado = analisarNumeroRegistro(usuario.numeroRegistro);
+    const chave = analisado && usuario.igrejaId + "|" + analisado.ano
+      + "|" + analisado.sequencia;
+    if (analisado && reservados.has(chave)
+        && lista.find(outro => ehMembroRegistravel(outro)
+          && outro.igrejaId === usuario.igrejaId
+          && analisarNumeroRegistro(outro.numeroRegistro)
+          && analisarNumeroRegistro(outro.numeroRegistro).ano === analisado.ano
+          && analisarNumeroRegistro(outro.numeroRegistro).sequencia
+            === analisado.sequencia) === usuario) return;
+    if (analisado) usuario.numeroRegistro = "";
+    atribuirNumeroRegistro(usuario, lista, hoje);
+  });
+  return lista;
+}
 /* Ficha em PDF (Junio, 29/12/2026): mesmos dados da ficha e do CSV.
    Telefone e endereço só saem na exportação da Pastoral. */
 /* Esqueci minha senha (Junio, 29/12/2026): pedido registrado com
@@ -164,6 +281,7 @@ function camposFicha(membro, formatarData) {
   const data = f.nascimento
     ? (formatarData ? formatarData(f.nascimento) : f.nascimento) : "";
   return [["Nome", (membro && membro.nome) || ""],
+    ["Número de registro", (membro && membro.numeroRegistro) || ""],
     ["E-mail", (membro && membro.email) || ""],
     ["Login", TIPOS[membro && membro.tipo] || ""],
     ["Nascimento", data], ["Telefone", f.telefone || ""],
@@ -570,6 +688,7 @@ const MODELOS_DOCUMENTO = [
     referencia: "nome",
     campos: [
       campoDoc("nome", "Nome do membro", "text", true, "Nome completo"),
+      campoDoc("numeroRegistro", "Número de registro do membro (opcional)", "text", false, "Ex.: 02.026.001-01"),
       campoDoc("dataAdmissao", "Data de admissão", "date", true),
       campoDoc("formaAdmissao", "Forma de admissão", "select", true, "", ["Batismo", "Transferência", "Profissão de fé", "Aclamação", "Reconciliação"]),
       campoDoc("congregacao", "Congregação ou unidade (opcional)", "text", false, "Ex.: Sede"),
@@ -585,7 +704,9 @@ const MODELOS_DOCUMENTO = [
         "Certificamos que " + nome + " foi recebido(a) como membro da " + igreja
           + trechoDoc(congregacao, ", congregação " + congregacao)
           + ", em " + dataDoc(dados, "dataAdmissao", "[data de admissão]")
-          + ", por " + valorDoc(dados, "formaAdmissao", "[forma de admissão]").toLowerCase() + ".",
+          + ", por " + valorDoc(dados, "formaAdmissao", "[forma de admissão]").toLowerCase() + "."
+          + trechoDoc(valorDoc(dados, "numeroRegistro"),
+            " Número de registro: " + valorDoc(dados, "numeroRegistro") + "."),
         "",
         "Que o Senhor fortaleça esta vida na comunhão, na santidade e no serviço à igreja.",
         ...fechoDoc(dados, [assinaturaPastorDoc(dados), assinaturaSecretariaDoc(dados)])];
@@ -1065,6 +1186,9 @@ if (typeof module !== "undefined" && module.exports) {
     areasLiberadasUsuario, papelEfetivo, ordenarDevocionais,
     devocionaisPublicados, devocionalDoDia, normalizarDevocional, camposFicha,
     normalizarPedidoSenha, pedidoSenhaValido, redefinirSenhaUsuario,
+    ehMembroRegistravel, anoCadastroMembro, formatarNumeroRegistro,
+    analisarNumeroRegistro, maiorSequenciaRegistro, proximoNumeroRegistro,
+    atribuirNumeroRegistro, garantirNumerosRegistro,
     PLANOS, tipoPlano, valorPlano, rotuloPlano,
     planoAtivo, acessoLiberado, motivoBloqueio, situacaoPlano, diasEntreISO,
     AREAS_TESTE, normalizarAreasTeste, areasTeste, rotuloAreas, diasTeste,
@@ -1333,6 +1457,9 @@ function conteudoExemplo(estado) {
     if (senhasExemplo[u.email]) u.senha = senhasExemplo[u.email];
   });
   estado.igrejas.forEach(padroesIgreja);
+  /* Número de registro único de cada membro (Junio, 30/12/2026):
+     membro antigo sem número recebe na ordem de cadastro. */
+  garantirNumerosRegistro(estado.usuarios, iso(hoje));
   return estado;
 }
 
@@ -1603,7 +1730,9 @@ $("form-criar").addEventListener("submit", ev => {
     horarios: "Domingo 19h — Culto da família",
     cultos: [{ nome: "Culto da Família", diaSemana: 0, hora: "19:00", unidade: "Sede", endereco: "" }] });
   const usuario = { id: uid(), igrejaId: igreja.id, nome: $("criar-nome").value.trim(),
-    email, senha: $("criar-senha").value, tipo: "administrativo", papel: null, ficha: {} };
+    email, senha: $("criar-senha").value, tipo: "administrativo", papel: null,
+    ficha: {}, cadastroEm: hojeISO() };
+  atribuirNumeroRegistro(usuario, estado.usuarios, hojeISO());
   if (solicitouTeste) {
     solicitarTeste7Dias(igreja,
       { nome: usuario.nome, email, areas: areasSolicitadas }, hojeISO());
@@ -1978,6 +2107,49 @@ $("botao-pdf").addEventListener("click", () => {
 });
 
 /* ---------- acesso e unidades ---------- */
+/* Lista de membros e fichas com busca por nome, e-mail ou número de
+   registro (Junio, 30/12/2026), com ou sem pontos e traço. */
+function desenharListaMembros() {
+  const igreja = igrejaAtual();
+  if (!igreja) return;
+  const campoBusca = $("busca-membros");
+  const busca = semAcento(campoBusca ? campoBusca.value.trim() : "");
+  const buscaDigitos = busca.replace(/\D/g, "");
+  let membros = estado.usuarios
+    .filter(u => u.igrejaId === igreja.id && u.tipo !== "financeiro");
+  if (busca) membros = membros.filter(membro => {
+    const texto = semAcento([membro.nome, membro.email,
+      membro.numeroRegistro || "", (membro.ficha || {}).congregacao || ""]
+      .join(" "));
+    const digitos = String(membro.numeroRegistro || "").replace(/\D/g, "");
+    return texto.includes(busca)
+      || (buscaDigitos.length >= 3 && digitos.includes(buscaDigitos));
+  });
+  $("lista-membros").innerHTML = membros.map(membro => {
+    const ficha = membro.ficha || {};
+    const telefoneDigitos = String(ficha.telefone || "").replace(/\D/g, "");
+    return `<li><div class="info">
+      <div class="titulo">${esc(membro.nome)}${etiquetaCargo(ficha.cargo)}
+        <span class="etiqueta papel">${esc(TIPOS[membro.tipo])}</span></div>
+      <div class="detalhe">${membro.numeroRegistro
+          ? "Registro: <strong>" + esc(membro.numeroRegistro) + "</strong><br>" : ""}${esc(membro.email)}
+        ${ficha.congregacao ? " · " + esc(ficha.congregacao) : ""}
+        ${ficha.nascimento ? "<br>Nascimento: " + dataBR(ficha.nascimento) : ""}
+        ${ficha.telefone ? "<br>Telefone: " + esc(ficha.telefone) : ""}
+        ${ficha.endereco ? "<br>Endereço: " + esc(ficha.endereco) : ""}
+        ${ficha.ministerio ? "<br>Ministério: " + esc(ficha.ministerio) : ""}</div></div>
+      <div class="item-acoes">
+        <button type="button" data-ficha-pdf="${membro.id}">Baixar ficha (PDF)</button>
+        ${telefoneDigitos.length >= 10
+          ? `<a class="botao claro pequeno" target="_blank" rel="noopener"
+               href="https://wa.me/55${telefoneDigitos}">Abrir WhatsApp</a>` : ""}
+        ${ficha.endereco
+          ? `<a class="botao claro pequeno" target="_blank" rel="noopener"
+               href="https://waze.com/ul?q=${encodeURIComponent(ficha.endereco)}&navigate=yes">Abrir no Waze</a>` : ""}
+      </div></li>`;
+  }).join("")
+    || `<li><span class="detalhe">Nenhum membro encontrado com essa busca.</span></li>`;
+}
 function desenharAcesso() {
   const usuario = usuarioAtual(), igreja = igrejaAtual();
   const administrativo = areaAtual() === "administrativo";
@@ -2012,7 +2184,7 @@ function desenharAcesso() {
   const pessoas = estado.usuarios.filter(u => u.igrejaId === igreja.id);
   $("lista-usuarios").innerHTML = pessoas.map(u => `<li>
     <div class="info"><div class="titulo">${esc(u.nome)} <span class="etiqueta papel">${u.tipo === "administrativo" ? "Pastoral · Suporte e Membro" : esc(TIPOS[u.tipo])}${u.tipo === "financeiro" ? " · " + esc(PAPEIS[u.papel]) : ""}</span></div>
-    <div class="detalhe">${esc(u.email)}${u.id === usuario.id ? " · você" : ""}</div></div>
+    <div class="detalhe">${u.numeroRegistro ? "Registro: <strong>" + esc(u.numeroRegistro) + "</strong> · " : ""}${esc(u.email)}${u.id === usuario.id ? " · você" : ""}</div></div>
     ${administrativo ? `<div class="item-acoes">
       <button type="button" data-redefinir-senha="${u.id}">Redefinir senha</button>
       ${u.id !== usuario.id && u.tipo === "financeiro" ? `<select data-papel="${u.id}" aria-label="Papel no Suporte de ${esc(u.nome)}">
@@ -2043,29 +2215,7 @@ function desenharAcesso() {
     <div class="titulo">${esc(pedido.nome)}
       ${pedido.visibilidade === "particular" ? '<span class="etiqueta papel">Particular</span>' : '<span class="etiqueta papel">Público</span>'}</div>
     <div class="detalhe">${dataBR(pedido.data)} · ${(pedido.orando || []).length} orando<br>${esc(pedido.texto)}</div></div></li>`).join("");
-  const membros = estado.usuarios.filter(u => u.igrejaId === igreja.id && u.tipo !== "financeiro");
-  $("lista-membros").innerHTML = membros.map(membro => {
-    const ficha = membro.ficha || {};
-    const telefoneDigitos = String(ficha.telefone || "").replace(/\D/g, "");
-    return `<li><div class="info">
-      <div class="titulo">${esc(membro.nome)}${etiquetaCargo(ficha.cargo)}
-        <span class="etiqueta papel">${esc(TIPOS[membro.tipo])}</span></div>
-      <div class="detalhe">${esc(membro.email)}
-        ${ficha.congregacao ? " · " + esc(ficha.congregacao) : ""}
-        ${ficha.nascimento ? "<br>Nascimento: " + dataBR(ficha.nascimento) : ""}
-        ${ficha.telefone ? "<br>Telefone: " + esc(ficha.telefone) : ""}
-        ${ficha.endereco ? "<br>Endereço: " + esc(ficha.endereco) : ""}
-        ${ficha.ministerio ? "<br>Ministério: " + esc(ficha.ministerio) : ""}</div></div>
-      <div class="item-acoes">
-        <button type="button" data-ficha-pdf="${membro.id}">Baixar ficha (PDF)</button>
-        ${telefoneDigitos.length >= 10
-          ? `<a class="botao claro pequeno" target="_blank" rel="noopener"
-               href="https://wa.me/55${telefoneDigitos}">Abrir WhatsApp</a>` : ""}
-        ${ficha.endereco
-          ? `<a class="botao claro pequeno" target="_blank" rel="noopener"
-               href="https://waze.com/ul?q=${encodeURIComponent(ficha.endereco)}&navigate=yes">Abrir no Waze</a>` : ""}
-      </div></li>`;
-  }).join("");
+  desenharListaMembros();
   const pedidosSenha = (estado.pedidosSenha || [])
     .filter(pedido => pedido.igrejaId === igreja.id && pedido.status !== "atendido")
     .slice().reverse();
@@ -2991,10 +3141,31 @@ function desenharCamposDocumento(modelo) {
         placeholder="${esc(campo.placeholder)}"></label>`;
   }).join("");
 }
+/* Certificado de membro: ao digitar o nome de um membro cadastrado,
+   o número de registro dele entra sozinho no campo, para sair no
+   certificado sem a secretaria precisar decorar (Junio, 30/12/2026). */
+function sincronizarNumeroRegistroDocumento(modelo, valores) {
+  if (!modelo || modelo.id !== "certificado-membro") return valores;
+  const igreja = igrejaAtual();
+  if (!igreja) return valores;
+  const nome = semAcento(String(valores.nome || "").trim());
+  if (!nome) return valores;
+  const encontrados = estado.usuarios.filter(u => u.igrejaId === igreja.id
+    && ehMembroRegistravel(u) && semAcento(u.nome) === nome);
+  if (encontrados.length !== 1 || !encontrados[0].numeroRegistro) return valores;
+  valores.numeroRegistro = encontrados[0].numeroRegistro;
+  documentoValores.numeroRegistro = valores.numeroRegistro;
+  const campo = document.querySelector('[data-doc-campo="numeroRegistro"]');
+  if (campo && campo.value !== valores.numeroRegistro) {
+    campo.value = valores.numeroRegistro;
+  }
+  return valores;
+}
 function atualizarPreviaDocumento(refazer) {
   if (!ehPastoral()) return;
   const modelo = modeloDocumento($("documento-modelo").value);
-  const valores = coletarValoresDocumento();
+  const valores = sincronizarNumeroRegistroDocumento(modelo,
+    coletarValoresDocumento());
   if (refazer || !documentoTextoEditado) {
     $("documento-texto").value = montarDocumento(modelo.id, valores).texto;
     if (refazer) documentoTextoEditado = false;
@@ -3452,7 +3623,8 @@ function imprimirDocumento(doc) {
 }
 function documentoAtualParaSaida() {
   const modelo = modeloDocumento($("documento-modelo").value);
-  const valores = coletarValoresDocumento();
+  const valores = sincronizarNumeroRegistroDocumento(modelo,
+    coletarValoresDocumento());
   const montado = montarDocumento(modelo.id, valores);
   return { modeloId: modelo.id, modeloTitulo: modelo.titulo,
     referencia: montado.referencia, dataEmissao: valores.dataEmissao || hojeISO(),
@@ -3463,7 +3635,7 @@ $("documento-modelo").addEventListener("change", () => {
   if (!ehPastoral()) return;
   coletarValoresDocumento();
   const comuns = {};
-  ["igreja", "cidade", "dataEmissao", "pastor", "cargoPastor", "secretaria", "nome"]
+  ["igreja", "cidade", "dataEmissao", "pastor", "cargoPastor", "secretaria", "nome", "numeroRegistro"]
     .forEach(chave => { if (documentoValores[chave]) comuns[chave] = documentoValores[chave]; });
   documentoValores = { ...valoresPadraoDocumento(), ...comuns };
   documentoTextoEditado = false;
@@ -3682,6 +3854,8 @@ $("lista-documentos").addEventListener("click", ev => {
 function desenharFicha() {
   const usuario = usuarioAtual(), igreja = igrejaAtual(), ficha = usuario.ficha || {};
   $("ficha-nome").value = usuario.nome || "";
+  const campoRegistro = $("ficha-numero-registro");
+  if (campoRegistro) campoRegistro.value = usuario.numeroRegistro || "";
   $("ficha-nascimento").value = ficha.nascimento || "";
   $("ficha-telefone").value = ficha.telefone || "";
   $("ficha-email").value = usuario.email || "";
@@ -3722,12 +3896,24 @@ function itensDeBusca() {
       texto: episodiosPublicados(igreja).map(e => e.titulo + " " + (e.descricao || "")).join(" "),
       tela: "podcast" },
     { titulo: "Dízimo e oferta", texto: "pix ofertar dizimar", tela: "dizimo" },
-    { titulo: "Minha ficha", texto: "ficha cadastro aniversário telefone endereço", tela: "ficha" }
+    { titulo: "Minha ficha" + (usuarioAtual() && usuarioAtual().numeroRegistro
+        ? " · " + usuarioAtual().numeroRegistro : ""),
+      texto: "ficha cadastro aniversário telefone endereço número registro "
+        + ((usuarioAtual() && usuarioAtual().numeroRegistro) || ""),
+      tela: "ficha" }
   ];
   if (ehPastoral()) {
     itens.push({ titulo: "Documentos da igreja",
       texto: "certificado batismo membro apresentação criança ata reunião assembleia instrumento nomeação posse carta recomendação transferência declaração ofício convite oficial",
       tela: "documentos" });
+    estado.usuarios
+      .filter(u => u.igrejaId === igreja.id && ehMembroRegistravel(u))
+      .forEach(u => itens.push({
+        titulo: "Membro: " + u.nome
+          + (u.numeroRegistro ? " · " + u.numeroRegistro : ""),
+        texto: [u.nome, u.email, u.numeroRegistro || "",
+          "número registro ficha membro"].join(" "),
+        tela: "membros" }));
     documentosDaIgreja().forEach(doc =>
       itens.push({ titulo: "Documento: " + doc.modeloTitulo
         + (doc.referencia ? " · " + doc.referencia : ""),
@@ -3890,6 +4076,9 @@ async function baixarPdfFichas(membros, titulo, nomeArquivo) {
     recado("Não consegui gerar o PDF neste aparelho. Tente o CSV.");
   }
 }
+const campoBuscaMembros = $("busca-membros");
+if (campoBuscaMembros) campoBuscaMembros.addEventListener("input",
+  () => { if (ehPastoral()) desenharListaMembros(); });
 $("lista-membros").addEventListener("click", ev => {
   if (!ehPastoral()) return;
   const botao = ev.target.closest("button[data-ficha-pdf]"); if (!botao) return;
@@ -3907,11 +4096,11 @@ $("botao-exportar-fichas-pdf").addEventListener("click", () => {
 $("botao-exportar-fichas").addEventListener("click", () => {
   if (!ehPastoral()) return;
   const igreja = igrejaAtual();
-  const linhas = [["Nome", "E-mail", "Login", "Nascimento", "Telefone", "Endereço",
+  const linhas = [["Nome", "Número de registro", "E-mail", "Login", "Nascimento", "Telefone", "Endereço",
     "Congregação", "Batismo", "Cargo", "Ministério", "Estado civil", "Como conheceu"]];
   estado.usuarios.filter(u => u.igrejaId === igreja.id && u.tipo !== "financeiro")
     .forEach(u => { const f = u.ficha || {};
-      linhas.push([u.nome, u.email, TIPOS[u.tipo], f.nascimento ? dataBR(f.nascimento) : "",
+      linhas.push([u.nome, u.numeroRegistro || "", u.email, TIPOS[u.tipo], f.nascimento ? dataBR(f.nascimento) : "",
         f.telefone || "", f.endereco || "", f.congregacao || "", f.batismo || "",
         f.cargo || "", f.ministerio || "", f.estadoCivil || "", f.comoConheceu || ""]); });
   const blob = new Blob(["\ufeff" + linhas.map(l => l.map(escaparCSV).join(";")).join("\r\n")],
@@ -3998,11 +4187,16 @@ $("form-usuario").addEventListener("submit", ev => {
     $("usuario-erro").textContent = "Já existe acesso com este e-mail."; $("usuario-erro").hidden = false; return;
   }
   const tipo = $("usuario-tipo").value;
-  estado.usuarios.push({ id: uid(), igrejaId: igreja.id, nome: $("usuario-nome").value.trim(),
-    email, senha: $("usuario-senha").value, tipo, ficha: {},
-    papel: tipo === "financeiro" ? $("usuario-papel").value : null });
+  const novaPessoa = { id: uid(), igrejaId: igreja.id, nome: $("usuario-nome").value.trim(),
+    email, senha: $("usuario-senha").value, tipo, ficha: {}, cadastroEm: hojeISO(),
+    papel: tipo === "financeiro" ? $("usuario-papel").value : null };
+  atribuirNumeroRegistro(novaPessoa, estado.usuarios, hojeISO());
+  estado.usuarios.push(novaPessoa);
   $("usuario-erro").hidden = true; ev.target.reset(); salvar(); atualizarTudo();
-  recado("Pessoa autorizada. Entregue o e-mail e a senha inicial a ela.");
+  recado("Pessoa autorizada."
+    + (novaPessoa.numeroRegistro
+      ? " Número de registro: " + novaPessoa.numeroRegistro + "." : "")
+    + " Entregue o e-mail e a senha inicial a ela.");
 });
 $("usuario-tipo").addEventListener("change", () => {
   $("campo-papel").hidden = $("usuario-tipo").value !== "financeiro";
@@ -4613,9 +4807,14 @@ $("form-dono-igreja").addEventListener("submit", ev => {
     cultos: [{ nome: "Culto da Família", diaSemana: 0, hora: "19:00", unidade: "Sede", endereco: "" }] });
   if (emTeste) iniciarTeste(igreja, hojeISO(), testeDias, testeAreas);
   estado.igrejas.push(igreja);
-  if (respEmail) estado.usuarios.push({ id: uid(), igrejaId: igreja.id, nome: respNome,
-    email: respEmail, senha: respSenha, tipo: respTipo, ficha: {},
-    papel: respTipo === "financeiro" ? "editar" : null });
+  if (respEmail) {
+    const responsavel = { id: uid(), igrejaId: igreja.id, nome: respNome,
+      email: respEmail, senha: respSenha, tipo: respTipo, ficha: {},
+      cadastroEm: hojeISO(),
+      papel: respTipo === "financeiro" ? "editar" : null };
+    atribuirNumeroRegistro(responsavel, estado.usuarios, hojeISO());
+    estado.usuarios.push(responsavel);
+  }
   const situacao = situacaoPlano(igreja, hojeISO());
   salvar(); limparFormDono(); desenharDono();
   recado(emTeste

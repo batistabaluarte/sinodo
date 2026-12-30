@@ -662,7 +662,10 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 
       <div class="bloco" id="bloco-membros" hidden>
         <h3>Membros e fichas</h3>
-        <p class="nota">Endereço e telefone só aparecem aqui, para a área Pastoral. Nunca para outros membros.</p>
+        <p class="nota">Endereço e telefone só aparecem aqui, para a área Pastoral. Nunca para outros membros. Cada membro tem número de registro único, gerado ao cadastrar: ano do cadastro, número pessoal de 001 a 999 e bloco que muda de 01 para 02 depois de 999 cadastros no ano.</p>
+        <label>Buscar membro
+          <input id="busca-membros" type="search" placeholder="🔎 Nome, e-mail ou número de registro. Ex.: 02.026.001-01">
+        </label>
         <ul id="lista-membros" class="lista"></ul>
         <div class="acoes">
           <button type="button" class="botao claro" id="botao-exportar-fichas">Exportar fichas (CSV)</button>
@@ -1044,6 +1047,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <p class="nota">Seu endereço e telefone só a área Pastoral vê. Nunca aparecem para outros membros.</p>
       <form id="form-ficha" class="bloco">
         <label>Nome completo <input id="ficha-nome" required></label>
+        <label>Número de registro <input id="ficha-numero-registro" readonly placeholder="Gerado ao cadastrar"></label>
         <div class="dois">
           <label>Nascimento <input id="ficha-nascimento" type="date"></label>
           <label>Telefone / WhatsApp <input id="ficha-telefone" type="tel"></label>
