@@ -5829,6 +5829,8 @@ let documentoPersonalizacao = personalizacaoDocumento({});
    documento emitido, para o histórico não mudar se a logo for trocada. */
 let documentoLogoAberto = null;
 let documentoImagemAberta = null;
+let documentoMembrosAtualizadosEm = 0;
+let documentoMembrosAtualizando = null;
 function logoDocumentoAtual() {
   if (documentoLogoAberto !== null) return documentoLogoAberto;
   const igreja = igrejaAtual();
@@ -5982,12 +5984,76 @@ function membrosParaDocumento() {
   if (!igreja) return [];
   const vistos = new Set();
   return (estado.usuarios || []).filter(u => {
-    if (!u || u.igrejaId !== igreja.id || !String(u.nome || "").trim()) return false;
-    const chave = semAcento(u.nome) + "|" + String(u.numeroRegistro || "");
+    if (!u || String(u.igrejaId) !== String(igreja.id)
+        || !String(u.nome || "").trim()) return false;
+    const chave = String(u.id || semAcento(u.nome) + "|" + String(u.numeroRegistro || ""));
     if (vistos.has(chave)) return false;
     vistos.add(chave);
     return true;
   }).sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+}
+/* A busca dos documentos não pode depender só de quem já estava na
+   memória do aparelho: ao abrir Documentos e ao focar/digitar o nome,
+   recarrega acessos e fichas de toda a igreja conectada e junta com a
+   lista da comunidade. Assim K encontra Kauan e NAT encontra Natan,
+   não só o pastor logado (Junio, 31/12/2026). */
+async function atualizarMembrosDocumento(forcar) {
+  const igreja = igrejaAtual();
+  if (!igreja || !authReal || !authReal.user || !ehUuid(igreja.id)) return;
+  if (documentoMembrosAtualizando) return documentoMembrosAtualizando;
+  if (!forcar && Date.now() - documentoMembrosAtualizadosEm < 30000) return;
+  documentoMembrosAtualizando = (async () => {
+    const filtro = "igreja_id=eq." + igreja.id;
+    const [acessos, fichas, comunidade] = await Promise.all([
+      buscarTabelaReal("sinodo_acessos", filtro),
+      buscarTabelaReal("sinodo_fichas", filtro),
+      rpcReal("sinodo_membros_comunidade", { p_igreja: igreja.id })
+        .catch(() => [])
+    ]);
+    const porId = new Map();
+    (estado.usuarios || []).filter(u => String(u.igrejaId) === String(igreja.id))
+      .forEach(u => porId.set(String(u.id), u));
+    (comunidade || []).forEach(membro => {
+      if (!membro || !membro.user_id || !membro.nome) return;
+      const atual = porId.get(String(membro.user_id)) || {};
+      porId.set(String(membro.user_id), normalizarPermissoesUsuario({
+        ...atual, id: membro.user_id, igrejaId: igreja.id, nome: membro.nome,
+        email: atual.email || "", senha: "",
+        tipo: membro.tipo || atual.tipo,
+        papel: membro.suporte_papel || atual.papel || null,
+        acessoMembro: membro.membro !== undefined ? !!membro.membro
+          : atual.acessoMembro,
+        acessoSuporte: membro.suporte_papel || atual.acessoSuporte || null,
+        acessoPastoral: membro.pastoral_nivel || atual.acessoPastoral || null,
+        numeroRegistro: membro.numero_registro || atual.numeroRegistro || "",
+        ficha: { ...(atual.ficha || {}),
+          nascimento: membro.nascimento || (atual.ficha || {}).nascimento || "",
+          cargo: membro.cargo || (atual.ficha || {}).cargo || "" } }));
+    });
+    (acessos || []).forEach(acesso => {
+      if (!acesso || !acesso.user_id || !acesso.nome) return;
+      const atual = porId.get(String(acesso.user_id)) || {};
+      const fichaBanco = fichaDoBanco((fichas || [])
+        .find(f => String(f.user_id) === String(acesso.user_id)));
+      porId.set(String(acesso.user_id), normalizarPermissoesUsuario({
+        ...atual, ...usuarioDoBanco(acesso,
+          { ...(atual.ficha || {}), ...fichaBanco }),
+        email: acesso.email || atual.email || "" }));
+    });
+    if (porId.size) {
+      estado.usuarios = (estado.usuarios || [])
+        .filter(u => String(u.igrejaId) !== String(igreja.id))
+        .concat([...porId.values()]);
+    }
+    documentoMembrosAtualizadosEm = Date.now();
+  })().catch(() => {}).finally(() => {
+    documentoMembrosAtualizando = null;
+    const campo = document.querySelector('[data-doc-campo="nome"]');
+    if (campo && document.activeElement === campo) {
+      mostrarSugestoesNomeDocumento();
+    }
+  });
+  return documentoMembrosAtualizando;
 }
 function fecharSugestoesNomeDocumento() {
   const lista = $("documento-nome-sugestoes");
@@ -5999,14 +6065,22 @@ function mostrarSugestoesNomeDocumento() {
   const campo = document.querySelector('[data-doc-campo="nome"]');
   const lista = $("documento-nome-sugestoes");
   if (!campo || !lista) return;
-  const busca = semAcento(campo.value.trim());
-  const termos = busca.split(/\s+/).filter(Boolean);
-  const membros = membrosParaDocumento().filter(u => {
-    if (!termos.length) return true;
-    const nome = semAcento(u.nome);
+  const busca = semAcento(campo.value.trim()).replace(/\s+/g, " ");
+  const membros = membrosParaDocumento().map(u => {
+    const nome = semAcento(u.nome).replace(/\s+/g, " ");
     const registro = semAcento(u.numeroRegistro || "");
-    return termos.every(termo => nome.includes(termo) || registro.includes(termo));
-  }).slice(0, 8);
+    if (!busca) return { u, ordem: 3 };
+    /* Letra a letra, na ordem digitada: K acha Kauan, N acha Natan e
+       NAT continua filtrando Natan. Sem acento dos dois lados. */
+    if (!nome.includes(busca) && !registro.includes(busca)) return null;
+    const palavras = nome.split(" ");
+    const ordem = nome.startsWith(busca) ? 0
+      : palavras.some(palavra => palavra.startsWith(busca)) ? 1 : 2;
+    return { u, ordem };
+  }).filter(Boolean)
+    .sort((a, b) => a.ordem - b.ordem
+      || String(a.u.nome).localeCompare(String(b.u.nome), "pt-BR"))
+    .slice(0, 12).map(item => item.u);
   if (!membros.length) { fecharSugestoesNomeDocumento(); return; }
   lista.innerHTML = membros.map(u => {
     const ficha = u.ficha || {};
@@ -6029,16 +6103,36 @@ function escolherMembroDocumento(id) {
   const membro = membrosParaDocumento().find(u => String(u.id) === String(id));
   if (!membro) return;
   const ficha = membro.ficha || {};
-  preencherCampoDocumento("nome", membro.nome);
-  ["numeroRegistro", "nascimento", "congregacao", "cargo"].forEach(chave => {
+  const igreja = igrejaAtual();
+  /* Ao selecionar, tudo que o formulário daquele documento pede e já
+     existe na ficha/acesso entra automaticamente. O que não estiver
+     cadastrado fica em branco e editável para preencher à mão; só o
+     número de registro continua travado (Junio, 31/12/2026). */
+  const valoresMembro = {
+    nome: membro.nome,
+    numeroRegistro: membro.numeroRegistro || "",
+    nascimento: ficha.nascimento || "",
+    congregacao: ficha.congregacao || "",
+    cargo: ficha.cargo || "",
+    endereco: ficha.endereco || "",
+    telefone: ficha.telefone || "",
+    email: membro.email || "",
+    dataBatismo: ficha.batismo || "",
+    batismo: ficha.batismo || "",
+    area: ficha.ministerio || "",
+    ministerio: ficha.ministerio || "",
+    estadoCivil: ficha.estadoCivil || "",
+    comoConheceu: ficha.comoConheceu || "",
+    dataAdmissao: membro.cadastroEm || membro.criadoEm || "",
+    igreja: igreja ? igreja.nome : ""
+  };
+  Object.keys(valoresMembro).forEach(chave => {
+    if (chave === "igreja" && !valoresMembro[chave]) return;
     documentoValores[chave] = "";
     const campo = document.querySelector('[data-doc-campo="' + chave + '"]');
     if (campo) campo.value = "";
+    preencherCampoDocumento(chave, valoresMembro[chave]);
   });
-  preencherCampoDocumento("numeroRegistro", membro.numeroRegistro || "");
-  preencherCampoDocumento("nascimento", ficha.nascimento || "");
-  preencherCampoDocumento("congregacao", ficha.congregacao || "");
-  preencherCampoDocumento("cargo", ficha.cargo || "");
   fecharSugestoesNomeDocumento();
   atualizarPreviaDocumento(false);
   const campo = document.querySelector('[data-doc-campo="nome"]');
@@ -6057,7 +6151,7 @@ function sincronizarNumeroRegistroDocumento(modelo, valores) {
   const igreja = igrejaAtual();
   const nome = semAcento(String(valores.nome || "").trim());
   const encontrados = igreja && nome ? estado.usuarios.filter(u =>
-    u.igrejaId === igreja.id && ehMembroRegistravel(u)
+    String(u.igrejaId) === String(igreja.id) && ehMembroRegistravel(u)
     && semAcento(u.nome) === nome) : [];
   valores.numeroRegistro = encontrados.length === 1
     ? (encontrados[0].numeroRegistro || "") : "";
@@ -6125,6 +6219,7 @@ function desenharHistoricoDocumentos() {
 }
 function desenharDocumentos() {
   if (!ehGerenciador()) return;
+  atualizarMembrosDocumento(false);
   const igreja = igrejaAtual();
   const select = $("documento-modelo");
   if (!select.options.length) {
@@ -6556,11 +6651,13 @@ $("documento-campos").addEventListener("input", () => atualizarPreviaDocumento(f
 $("documento-campos").addEventListener("change", () => atualizarPreviaDocumento(false));
 $("documento-campos").addEventListener("input", ev => {
   if (ev.target.matches('[data-doc-campo="nome"]')) {
+    atualizarMembrosDocumento(false);
     mostrarSugestoesNomeDocumento();
   }
 });
 $("documento-campos").addEventListener("focusin", ev => {
   if (ev.target.matches('[data-doc-campo="nome"]')) {
+    atualizarMembrosDocumento(false);
     mostrarSugestoesNomeDocumento();
   }
 });
