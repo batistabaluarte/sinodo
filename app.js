@@ -3750,8 +3750,41 @@ function trocarTela(nome) {
       bloco.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 }
-document.querySelectorAll(".menu button").forEach(b =>
-  b.addEventListener("click", () => { trocarTela(b.dataset.tela); atualizarTudo(); }));
+document.querySelectorAll(".menu button[data-tela]").forEach(b =>
+  b.addEventListener("click", () => { fecharMenuLateral(); trocarTela(b.dataset.tela); atualizarTudo(); }));
+function abrirMenuLateral() {
+  const menu = $("menu-lateral"); if (!menu) return;
+  menu.classList.add("aberto"); menu.setAttribute("aria-hidden", "false"); menu.removeAttribute("inert");
+  $("menu-fundo").hidden = false;
+  $("barra-menu").setAttribute("aria-expanded", "true");
+  const fechar = $("menu-fechar"); if (fechar) fechar.focus();
+}
+function fecharMenuLateral() {
+  const menu = $("menu-lateral"); if (!menu) return;
+  menu.classList.remove("aberto"); menu.setAttribute("aria-hidden", "true"); menu.setAttribute("inert", "");
+  $("menu-fundo").hidden = true;
+  const barra = $("barra-menu");
+  if (barra) barra.setAttribute("aria-expanded", "false");
+}
+$("barra-menu").addEventListener("click", abrirMenuLateral);
+$("menu-fechar").addEventListener("click", fecharMenuLateral);
+$("menu-fundo").addEventListener("click", fecharMenuLateral);
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") fecharMenuLateral(); });
+$("barra-inicio").addEventListener("click", () => {
+  trocarTela(areaAtual() === "financeiro" ? "painel" : "inicio"); atualizarTudo();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
+$("barra-notificacoes").addEventListener("click", () => {
+  trocarTela(areaAtual() === "financeiro" ? "lancamentos" : "avisos"); atualizarTudo();
+});
+$("barra-perfil").addEventListener("click", () => {
+  if (areaAtual() === "financeiro") { trocarTela("relatorio"); atualizarTudo(); }
+  else { trocarTela("ficha"); atualizarTudo(); }
+});
+$("entrar-email").addEventListener("input", () => {
+  const passo = $("passo-senha");
+  if (passo) passo.classList.toggle("ativo", /.+@.+\..+/.test($("entrar-email").value));
+});
 
 function atualizarTudo() {
   const usuario = usuarioAtual(), igreja = igrejaAtual();
@@ -3777,10 +3810,22 @@ function atualizarTudo() {
         botao.dataset.trocarArea === area ? "true" : "false");
     });
   }
-  document.querySelectorAll(".menu button").forEach(b => {
+  document.querySelectorAll(".menu button[data-tela]").forEach(b => {
     b.hidden = !(b.dataset.area || "").split(" ").includes(area)
       || (b.dataset.gerenciador && !ehGerenciadorUsuario(usuario));
   });
+  document.querySelectorAll("[data-menu-grupo]").forEach(g => {
+    g.hidden = g.dataset.menuGrupo === "comunidade"
+      ? area === "financeiro" : g.dataset.menuGrupo !== area;
+  });
+  document.querySelectorAll("[data-atalho-gerenciador]").forEach(b => {
+    b.hidden = !(area === "administrativo" && ehGerenciadorUsuario(usuario));
+  });
+  $("menu-igreja-nome").textContent = igreja.nome;
+  $("menu-usuario-nome").textContent = usuario.nome + " · " + TIPOS[area];
+  $("barra-inicio-rotulo").textContent = area === "financeiro" ? "Painel" : "Início";
+  $("barra-notificacoes-rotulo").textContent = area === "financeiro" ? "Lançamentos" : "Notificações";
+  $("barra-perfil-rotulo").textContent = area === "financeiro" ? "Relatório" : "Perfil";
   $("busca-global").hidden = area === "financeiro";
   $("acoes-lancar").hidden = !pode(papelAtual(), "lancar");
   $("aviso-so-ver").hidden = area !== "financeiro" || pode(papelAtual(), "lancar");
@@ -4233,6 +4278,8 @@ function atualizarBadgeAvisos() {
   const badge = $("avisos-badge");
   badge.hidden = naoLidas === 0;
   badge.textContent = naoLidas > 9 ? "9+" : String(naoLidas);
+  const badgeBarra = $("barra-badge");
+  if (badgeBarra) { badgeBarra.hidden = badge.hidden; badgeBarra.textContent = badge.textContent; }
 }
 function desenharInicio() {
   const usuario = usuarioAtual(), igreja = igrejaAtual(), hoje = hojeISO();
@@ -4243,6 +4290,59 @@ function desenharInicio() {
     ? "🎉 Feliz aniversário, " + usuario.nome.split(" ")[0] + "!"
     : "Graça e Paz, " + usuario.nome.split(" ")[0] + "!";
   $("inicio-saudacao").classList.toggle("aniversario-destaque", euAniversario);
+  $("inicio-igreja-nome").textContent = igreja.nome;
+  const logoInicio = $("inicio-igreja-logo"), inicialInicio = $("inicio-igreja-inicial");
+  if (igreja.documentoLogo) {
+    logoInicio.src = igreja.documentoLogo; logoInicio.hidden = false;
+    inicialInicio.hidden = true;
+  } else {
+    logoInicio.hidden = true; inicialInicio.hidden = false;
+    inicialInicio.textContent = (igreja.nome || "S").trim().charAt(0).toUpperCase();
+  }
+  /* Agenda visual: hoje e próximos 7 dias, da mesma lista de cultos/eventos. */
+  const agendaItens = [];
+  const baseAgenda = new Date(); baseAgenda.setHours(0, 0, 0, 0);
+  (igreja.cultos || []).forEach(culto => {
+    const [hc, mc] = String(culto.hora || "19:00").split(":").map(Number);
+    for (let somar = 0; somar < 8; somar++) {
+      const d = new Date(baseAgenda.getFullYear(), baseAgenda.getMonth(),
+        baseAgenda.getDate() + somar, hc, mc || 0);
+      if (d.getDay() === Number(culto.diaSemana)) {
+        agendaItens.push({ titulo: culto.nome, quando: d, unidade: culto.unidade || "" });
+        break;
+      }
+    }
+  });
+  daIgreja(estado.eventos).forEach(evento => {
+    const [ano, mes, dia] = String(evento.data || "").split("-").map(Number);
+    const [he, me] = String(evento.hora || "19:00").split(":").map(Number);
+    if (!ano) return;
+    const d = new Date(ano, mes - 1, dia, he, me || 0);
+    if (d >= baseAgenda && d < new Date(baseAgenda.getTime() + 8 * 86400000))
+      agendaItens.push({ titulo: evento.titulo, quando: d, unidade: evento.unidade || "" });
+  });
+  agendaItens.sort((x, y) => x.quando - y.quando);
+  const linhaAgenda = item => {
+    const hora = String(item.quando.getHours()).padStart(2, "0") + ":"
+      + String(item.quando.getMinutes()).padStart(2, "0");
+    const diaTxt = DIAS_SEMANA[item.quando.getDay()].slice(0, 3) + ", "
+      + String(item.quando.getDate()).padStart(2, "0") + "/"
+      + String(item.quando.getMonth() + 1).padStart(2, "0");
+    return `<li><span class="agenda-hora">${hora}</span><div class="info">
+      <div class="titulo">${esc(item.titulo)}</div>
+      <div class="detalhe">${diaTxt}${item.unidade ? " · " + esc(item.unidade) : ""}</div></div></li>`;
+  };
+  const hojeItens = agendaItens.filter(i =>
+    i.quando.toDateString() === baseAgenda.toDateString());
+  const proximosItens = agendaItens.filter(i =>
+    i.quando.toDateString() !== baseAgenda.toDateString());
+  $("inicio-agenda").innerHTML =
+    `<p class="agenda-grupo">Hoje</p>`
+    + (hojeItens.length ? `<ul class="lista simples agenda-lista">${hojeItens.map(linhaAgenda).join("")}</ul>`
+      : `<p class="nota">Nenhum culto ou evento hoje.</p>`)
+    + `<p class="agenda-grupo">Próximos 7 dias</p>`
+    + (proximosItens.length ? `<ul class="lista simples agenda-lista">${proximosItens.map(linhaAgenda).join("")}</ul>`
+      : `<p class="nota">Nada nos próximos 7 dias.</p>`);
   const recebidos = daIgreja(estado.parabens).filter(p => p.paraId === usuario.id);
   $("inicio-aniversario").innerHTML = aniversariantes.map(pessoa => {
     if (pessoa.id === usuario.id) {
@@ -4391,8 +4491,15 @@ function desenharAvisos() {
   const notificacoes = daIgreja(estado.notificacoes).slice()
     .sort((a, b) => b.data.localeCompare(a.data));
   $("notificacoes-vazio").hidden = notificacoes.length > 0;
-  $("lista-notificacoes").innerHTML = notificacoes.map(n => `<li><div class="info">
-    <div class="titulo">🔔 ${esc(n.titulo)}${(n.lidaPor || []).includes(usuario.id) ? "" : ' <span class="etiqueta">NOVO</span>'}</div>
+  const gruposNotif = [];
+  notificacoes.forEach(n => {
+    const grupo = gruposNotif.find(g => g.titulo === n.titulo && g.texto === n.texto);
+    if (grupo) { grupo.vezes++; grupo.nova = grupo.nova || !(n.lidaPor || []).includes(usuario.id); }
+    else gruposNotif.push({ titulo: n.titulo, texto: n.texto, data: n.data,
+      vezes: 1, nova: !(n.lidaPor || []).includes(usuario.id) });
+  });
+  $("lista-notificacoes").innerHTML = gruposNotif.map(n => `<li><div class="info">
+    <div class="titulo">🔔 ${esc(n.titulo)}${n.vezes > 1 ? ` <span class="etiqueta">${n.vezes} vezes</span>` : ""}${n.nova ? ' <span class="etiqueta">NOVO</span>' : ""}</div>
     <div class="detalhe">${dataBR(n.data)} · ${esc(n.texto)}</div></div></li>`).join("");
 }
 $("form-aviso").addEventListener("submit", ev => {
@@ -6229,6 +6336,10 @@ $("lista-documentos").addEventListener("click", ev => {
 /* ficha de membro */
 function desenharFicha() {
   const usuario = usuarioAtual(), igreja = igrejaAtual(), ficha = usuario.ficha || {};
+  $("perfil-inicial").textContent = (usuario.nome || "?").trim().charAt(0).toUpperCase();
+  $("perfil-nome").textContent = usuario.nome || "";
+  $("perfil-detalhe").textContent = [ficha.cargo, usuario.numeroRegistro
+    ? "Registro " + usuario.numeroRegistro : "", igreja.nome].filter(Boolean).join(" · ");
   $("ficha-nome").value = usuario.nome || "";
   const campoRegistro = $("ficha-numero-registro");
   if (campoRegistro) {

@@ -37,18 +37,18 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     </div>
     <h1>SINODO</h1>
     <p class="subtitulo">A vida da igreja simplificada, unindo no digital a comunhão real.</p>
-    <p class="explicacao">Gestão eclesiástica em um só lugar: comunidade, avisos, eventos, devocional e o cuidado com cada membro, com acesso restrito para quem a igreja autorizar.</p>
+    <p class="explicacao">Comunidade, avisos, cultos, devocional e o cuidado com cada membro, em um só lugar.</p>
     <div class="instalar-app" id="instalar-app">
       <button class="botao dourado grande" type="button" id="botao-instalar" hidden>📲 Instalar aplicativo</button>
       <button class="botao claro grande" type="button" data-atualizar-versao>🔄 Atualizar versão</button>
       <p class="nota atualizar-status" data-atualizar-status role="status" hidden></p>
-      <p class="nota" id="instalar-instrucao">Para baixar o SINODO no celular:
+      <details class="instalar-detalhes"><summary>Como baixar no celular</summary><p class="nota" id="instalar-instrucao">Para baixar o SINODO no celular:
         no <strong>Android</strong>, abra redesinodo.com.br no Chrome, toque nos
         três pontinhos ⋮ e em <strong>Instalar aplicativo</strong> (ou
         <strong>Adicionar à tela inicial</strong>). No <strong>iPhone</strong>,
         abra no Safari, toque em Compartilhar e em
         <strong>Adicionar à Tela de Início</strong>. O ícone do SINODO fica na
-        tela do celular e abre como aplicativo.</p>
+        tela do celular e abre como aplicativo.</p></details>
       <p class="nota" id="instalar-ok" role="status" hidden>✅ SINODO instalado
         neste aparelho. Abra pelo ícone na tela do celular.</p>
     </div>
@@ -59,6 +59,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     </div>
 
     <form id="form-entrar" autocomplete="on">
+      <p class="passos-login" aria-hidden="true"><span class="passo ativo">1 · E-mail</span><span class="passo-linha"></span><span class="passo" id="passo-senha">2 · Senha</span></p>
       <label>E-mail
         <input id="entrar-email" type="email" required autocomplete="username" placeholder="voce@exemplo.com">
       </label>
@@ -195,7 +196,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <button class="botao claro" type="button" data-falar-desenvolvedor>Falar com o desenvolvedor</button>
     </div>
     <div class="area-dono-entrada">
-      <button class="botao claro pequeno" type="button" id="botao-area-dono">Desenvolvedor: Angel, K.</button>
+      <button class="botao-discreto-dono" type="button" id="botao-area-dono">Desenvolvedor: Angel, K.</button>
       <form id="form-dono-senha" hidden>
         <label>Senha de Desenvolvedor: Angel, K.
           <input id="dono-senha" type="password" autocomplete="current-password" placeholder="Digite a senha">
@@ -469,22 +470,28 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <button type="button" data-trocar-area="membro">🙏 Membro</button>
   </nav>
 
-  <nav class="menu" aria-label="Áreas do SINODO">
-    <button type="button" data-tela="painel" class="ativo" data-area="financeiro">Painel</button>
-    <button type="button" data-tela="lancamentos" data-area="financeiro">Lançamentos</button>
-    <button type="button" data-tela="relatorio" data-area="financeiro">Relatório</button>
-    <button type="button" data-tela="acesso" id="menu-acesso" data-area="administrativo" data-gerenciador="1">Usuários e acessos</button>
+  <div id="menu-fundo" class="menu-fundo" hidden></div>
+  <nav class="menu" id="menu-lateral" aria-label="Áreas do SINODO" aria-hidden="true" inert>
+    <div class="menu-cabecalho"><strong id="menu-igreja-nome"></strong><span id="menu-usuario-nome"></span>
+      <button type="button" id="menu-fechar" aria-label="Fechar menu">✕</button></div>
+    <p class="menu-grupo" data-menu-grupo="financeiro">Suporte</p>
+    <button type="button" data-tela="painel" class="ativo" data-area="financeiro">📊 Painel</button>
+    <button type="button" data-tela="lancamentos" data-area="financeiro">💰 Lançamentos</button>
+    <button type="button" data-tela="relatorio" data-area="financeiro">🧾 Relatório</button>
+    <p class="menu-grupo" data-menu-grupo="administrativo">Pastoral</p>
+    <button type="button" data-tela="acesso" id="menu-acesso" data-area="administrativo" data-gerenciador="1">🔑 Usuários e acessos</button>
     <button type="button" data-tela="documentos" id="menu-documentos" data-area="administrativo" data-gerenciador="1">📄 Documentos</button>
     <button type="button" data-tela="membros" id="menu-membros" data-area="administrativo" data-gerenciador="1">👥 Membros</button>
-    <button type="button" data-tela="inicio" data-area="membro administrativo">Início</button>
-    <button type="button" data-tela="mural" data-area="membro administrativo">Mural</button>
-    <button type="button" data-tela="avisos" data-area="membro administrativo">Avisos <span id="avisos-badge" class="badge" hidden></span></button>
-    <button type="button" data-tela="eventos" data-area="membro administrativo">Cultos e eventos</button>
-    <button type="button" data-tela="oracao" data-area="membro administrativo">Oração</button>
-    <button type="button" data-tela="devocional" data-area="membro administrativo">Devocional</button>
-    <button type="button" data-tela="podcast" data-area="membro administrativo">Podcast</button>
-    <button type="button" data-tela="dizimo" data-area="membro administrativo">Dízimo e oferta</button>
-    <button type="button" data-tela="ficha" data-area="membro administrativo">Minha ficha</button>
+    <p class="menu-grupo" data-menu-grupo="comunidade">Comunidade</p>
+    <button type="button" data-tela="inicio" data-area="membro administrativo">🏠 Início</button>
+    <button type="button" data-tela="mural" data-area="membro administrativo">💬 Mural</button>
+    <button type="button" data-tela="avisos" data-area="membro administrativo">📣 Avisos <span id="avisos-badge" class="badge" hidden></span></button>
+    <button type="button" data-tela="eventos" data-area="membro administrativo">📅 Cultos e eventos</button>
+    <button type="button" data-tela="oracao" data-area="membro administrativo">🙏 Oração</button>
+    <button type="button" data-tela="devocional" data-area="membro administrativo">📖 Devocional</button>
+    <button type="button" data-tela="podcast" data-area="membro administrativo">🎙️ Podcast</button>
+    <button type="button" data-tela="dizimo" data-area="membro administrativo">💛 Dízimo e oferta</button>
+    <button type="button" data-tela="ficha" data-area="membro administrativo">👤 Minha ficha</button>
   </nav>
 
   <div id="busca-global" class="busca-global" hidden>
@@ -499,6 +506,11 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <h2>Painel do mês</h2>
         <label class="mes">Mês <input id="painel-mes" type="month"></label>
       </div>
+      <nav class="atalhos-inicio atalhos-suporte" aria-label="Atalhos do Suporte">
+        <button type="button" data-ir="painel"><span>📊</span>Painel</button>
+        <button type="button" data-ir="lancamentos"><span>💰</span>Lançamentos</button>
+        <button type="button" data-ir="relatorio"><span>🧾</span>Relatório</button>
+      </nav>
       <div class="cartoes">
         <article class="cartao entrada"><span>Entradas</span><strong id="total-entradas">R$ 0,00</strong></article>
         <article class="cartao saida"><span>Saídas</span><strong id="total-saidas">R$ 0,00</strong></article>
@@ -841,9 +853,28 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     </section>
     <!-- COMUNIDADE: mesmas funções do app da Baluarte, exceto jogos -->
     <section id="tela-inicio" class="tela" hidden>
-      <h2 id="inicio-saudacao">Graça e Paz!</h2>
+      <div class="inicio-igreja">
+        <img id="inicio-igreja-logo" alt="" hidden>
+        <span id="inicio-igreja-inicial" aria-hidden="true">S</span>
+        <div><strong id="inicio-igreja-nome"></strong>
+        <h2 id="inicio-saudacao">Graça e Paz!</h2></div>
+      </div>
       <div id="inicio-aniversario"></div>
       <div id="inicio-destaque"></div>
+      <div class="bloco agenda-inicio"><h3>📅 Agenda</h3><div id="inicio-agenda"></div></div>
+      <nav class="atalhos-inicio" aria-label="Atalhos">
+        <button type="button" data-ir="mural"><span>💬</span>Mural</button>
+        <button type="button" data-ir="avisos"><span>📣</span>Avisos</button>
+        <button type="button" data-ir="eventos"><span>📅</span>Cultos e eventos</button>
+        <button type="button" data-ir="oracao"><span>🙏</span>Oração</button>
+        <button type="button" data-ir="devocional"><span>📖</span>Devocional</button>
+        <button type="button" data-ir="podcast"><span>🎙️</span>Podcast</button>
+        <button type="button" data-ir="dizimo"><span>💛</span>Dízimo e oferta</button>
+        <button type="button" data-ir="ficha"><span>👤</span>Minha ficha</button>
+        <button type="button" data-ir="acesso" data-atalho-gerenciador hidden><span>🔑</span>Usuários e acessos</button>
+        <button type="button" data-ir="documentos" data-atalho-gerenciador hidden><span>📄</span>Documentos</button>
+        <button type="button" data-ir="membros" data-atalho-gerenciador hidden><span>👥</span>Membros</button>
+      </nav>
       <div class="bloco">
         <h3>📣 Aviso da igreja</h3>
         <p id="inicio-aviso"></p>
@@ -1119,7 +1150,9 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <section id="tela-ficha" class="tela" hidden>
       <h2>Minha ficha de membro</h2>
       <p class="nota">Seu endereço e telefone só o gerenciador da Pastoral vê. Nunca aparecem para moderador nem para outros membros.</p>
-      <form id="form-ficha" class="bloco">
+      <div class="perfil-cabecalho"><span id="perfil-inicial" aria-hidden="true">?</span>
+        <div><strong id="perfil-nome"></strong><p class="nota" id="perfil-detalhe"></p></div></div>
+      <form id="form-ficha" class="bloco ficha-cartoes">
         <label>Nome completo <input id="ficha-nome" required></label>
         <label>Número de registro 🔒 automático, não editável
           <input id="ficha-numero-registro" readonly disabled aria-readonly="true"
@@ -1151,6 +1184,12 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       </form>
     </section>
   </main>
+  <nav class="barra-inferior" aria-label="Navegação principal">
+    <button type="button" id="barra-menu" aria-label="Abrir menu" aria-expanded="false"><span aria-hidden="true">☰</span>Menu</button>
+    <button type="button" id="barra-inicio"><span aria-hidden="true">🏠</span><span id="barra-inicio-rotulo">Início</span></button>
+    <button type="button" id="barra-notificacoes"><span aria-hidden="true">🔔</span><span id="barra-notificacoes-rotulo">Notificações</span><span id="barra-badge" class="badge" hidden></span></button>
+    <button type="button" id="barra-perfil"><span aria-hidden="true">👤</span><span id="barra-perfil-rotulo">Perfil</span></button>
+  </nav>
   <footer class="rodape">SINODO · A vida da igreja simplificada, unindo no digital a comunhão real.</footer>
 </div>
 
