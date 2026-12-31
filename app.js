@@ -3095,8 +3095,8 @@ const CHAVES_REMOTAS = { sinodo_curtidas: ["postagem_id", "user_id"],
 const chaveLinhaReal = (tabela, linha) =>
   (CHAVES_REMOTAS[tabela] || ["id"]).map(campo => linha[campo]).join("|");
 async function sincronizarRemoto() {
-  if (!MODO_REAL || !authReal || !igrejaRealId || !snapshotRemoto) return;
-  if (sincronizandoReal) { sincronizacaoPendente = true; return; }
+  if (!MODO_REAL || !authReal || !igrejaRealId || !snapshotRemoto) return true;
+  if (sincronizandoReal) { sincronizacaoPendente = true; return false; }
   sincronizandoReal = true;
   try {
     const atuais = gerarLinhasRemotas(igrejaRealId);
@@ -3163,9 +3163,11 @@ async function sincronizarRemoto() {
         .catch(() => {});
     }
     snapshotRemoto = atuais;
+    return true;
   } catch (_) {
     recado("Não consegui guardar no banco agora. Confira a internet; "
       + "vou tentar de novo ao salvar.");
+    return false;
   } finally {
     sincronizandoReal = false;
     if (sincronizacaoPendente) {
@@ -6211,34 +6213,56 @@ $("botao-baixar-documento").addEventListener("click", () => {
   if (!doc.texto) { recado("Preencha o documento antes de baixar."); return; }
   baixarTextoDocumento(doc);
 });
-function lerLogoDocumento(arquivo) {
-  return new Promise(resolve => {
-    if (!arquivo) { resolve(""); return; }
-    const img = new Image();
-    img.onload = () => {
-      try {
-        const largura = img.naturalWidth || img.width || 700;
-        const altura = img.naturalHeight || img.height || 700;
-        const escala = Math.min(1, 700 / Math.max(largura, altura));
-        const tela = document.createElement("canvas");
-        tela.width = Math.max(1, Math.round(largura * escala));
-        tela.height = Math.max(1, Math.round(altura * escala));
-        tela.getContext("2d").drawImage(img, 0, 0, tela.width, tela.height);
-        /* PNG guarda a transparência da logo; foto comum vai em JPEG leve. */
-        const transparente = /png|webp|svg/i.test(arquivo.type || "");
-        resolve(transparente ? tela.toDataURL("image/png")
-          : tela.toDataURL("image/jpeg", 0.85));
-      } catch (_) {
-        const leitor = new FileReader();
-        leitor.onload = () => resolve(String(leitor.result || ""));
-        leitor.onerror = () => resolve("");
-        leitor.readAsDataURL(arquivo);
-      }
-      URL.revokeObjectURL(img.src);
-    };
-    img.onerror = () => { URL.revokeObjectURL(img.src); resolve(""); };
-    img.src = URL.createObjectURL(arquivo);
-  });
+/* Upload leve no celular (31/12/2026): decodifica já reduzindo,
+   comprime até caber e nunca devolve o arquivo original gigante.
+   Isso evita o Android fechar/recarregar o aplicativo instalado ao
+   escolher brasão/logo ou foto da congregação. */
+async function lerLogoDocumento(arquivo, opcoes) {
+  if (!arquivo) return "";
+  const maximo = (opcoes && opcoes.maximo) || 640;
+  const alvoBytes = (opcoes && opcoes.alvoBytes) || 180000;
+  let fonte = null, url = "";
+  try {
+    if (window.createImageBitmap) {
+      try { fonte = await createImageBitmap(arquivo,
+        { resizeWidth: maximo, resizeQuality: "high" }); }
+      catch (_) { fonte = await createImageBitmap(arquivo); }
+    } else {
+      fonte = await new Promise((resolve, reject) => {
+        const img = new Image();
+        url = URL.createObjectURL(arquivo);
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = url;
+      });
+    }
+    const largura0 = fonte.naturalWidth || fonte.width;
+    const altura0 = fonte.naturalHeight || fonte.height;
+    if (!largura0 || !altura0) return "";
+    let escala = Math.min(1, maximo / Math.max(largura0, altura0));
+    const transparente = /png|webp|svg/i.test(arquivo.type || "");
+    for (let tentativa = 0; tentativa < 7; tentativa++) {
+      const tela = document.createElement("canvas");
+      tela.width = Math.max(1, Math.round(largura0 * escala));
+      tela.height = Math.max(1, Math.round(altura0 * escala));
+      const ctx = tela.getContext("2d", { alpha: transparente });
+      if (!transparente) { ctx.fillStyle = "#fff"; ctx.fillRect(0,0,tela.width,tela.height); }
+      ctx.drawImage(fonte, 0, 0, tela.width, tela.height);
+      const qualidade = Math.max(.52, .86 - tentativa * .07);
+      const imagem = transparente
+        ? tela.toDataURL("image/png")
+        : tela.toDataURL("image/jpeg", qualidade);
+      if (bytesImagemGuardada(imagem) <= alvoBytes || tentativa === 6)
+        return imagem;
+      escala *= .78;
+    }
+    return "";
+  } catch (_) {
+    return "";
+  } finally {
+    if (fonte && fonte.close) fonte.close();
+    if (url) URL.revokeObjectURL(url);
+  }
 }
 async function guardarImagemDocumento(campo, arquivo, rotulo) {
   const imagem = await lerLogoDocumento(arquivo);
@@ -6253,13 +6277,17 @@ async function guardarImagemDocumento(campo, arquivo, rotulo) {
   igreja[campo] = imagem;
   if (campo === "documentoLogo") documentoLogoAberto = null;
   else documentoImagemAberta = null;
-  if (!salvar()) {
+  const guardouAparelho = salvar();
+  const guardouBanco = await sincronizarRemoto();
+  if (!guardouAparelho && !guardouBanco) {
     igreja[campo] = anterior;
     atualizarPreviaDocumento(false);
+    recado("Não consegui guardar essa imagem. Tente uma foto menor.");
     return;
   }
   atualizarPreviaDocumento(false);
-  recado(anterior ? rotulo + " trocada." : rotulo + " guardada.");
+  recado((anterior ? rotulo + " trocada." : rotulo + " guardada.")
+    + (guardouBanco ? "" : " Vou tentar guardar no banco de novo."));
 }
 $("documento-logo-arquivo").addEventListener("change", async () => {
   if (!ehGerenciador()) return;
@@ -6523,7 +6551,8 @@ $("lista-unidades").addEventListener("change", async ev => {
   const unidade = campoArquivo.dataset.unidadeFotoArquivo;
   campoArquivo.value = "";
   if (!arquivo) return;
-  const imagem = await lerLogoDocumento(arquivo);
+  recado("Preparando a foto…");
+  const imagem = await lerLogoDocumento(arquivo, { maximo: 900, alvoBytes: 240000 });
   if (!imagem) { recado("Não consegui ler essa foto. Tente outra."); return; }
   const igreja = igrejaAtual();
   igreja.unidadesInfo[unidade] = igreja.unidadesInfo[unidade] || {};
@@ -6534,17 +6563,29 @@ $("lista-unidades").addEventListener("change", async ev => {
     estado, hojeISO(), deltaMB || 0.000001);
   if (!limiteFoto.ok) { recado(limiteFoto.mensagem); return; }
   igreja.unidadesInfo[unidade].foto = imagem;
-  if (!salvar()) { igreja.unidadesInfo[unidade].foto = anterior; return; }
+  const guardouAparelho = salvar();
+  const guardouBanco = await sincronizarRemoto();
+  if (!guardouAparelho && !guardouBanco) {
+    igreja.unidadesInfo[unidade].foto = anterior;
+    recado("Não consegui guardar essa foto. Tente uma foto menor.");
+    return;
+  }
   atualizarTudo();
-  recado("Foto de " + unidade + " salva.");
+  recado("Foto de " + unidade + " salva."
+    + (guardouBanco ? "" : " Vou tentar guardar no banco de novo."));
 });
 $("igreja-logo-arquivo").addEventListener("change", async () => {
   if (!ehGerenciador()) return;
   const arquivo = $("igreja-logo-arquivo").files[0];
   $("igreja-logo-arquivo").value = "";
   if (arquivo) {
-    await guardarImagemDocumento("documentoLogo", arquivo, "Logo da igreja");
-    atualizarTudo();
+    recado("Preparando a logo…");
+    try {
+      await guardarImagemDocumento("documentoLogo", arquivo, "Logo da igreja");
+      atualizarTudo();
+    } catch (_) {
+      recado("Não consegui carregar essa logo. Tente outra imagem.");
+    }
   }
 });
 document.querySelectorAll('input[name="igreja-tema"]').forEach(campo => {
