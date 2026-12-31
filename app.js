@@ -2673,6 +2673,16 @@ function salvar() {
 }
 const usuarioAtual = () => estado.usuarios.find(u => u.id === estado.sessaoUsuarioId) || null;
 const igrejaAtual = () => { const u = usuarioAtual(); return u ? estado.igrejas.find(i => i.id === u.igrejaId) : null; };
+const TEMAS_IGREJA = ["padrao", "verde", "vinho", "marrom", "roxo"];
+const temaDaIgreja = igreja => {
+  const tema = igreja && igreja.unidadesInfo
+    && igreja.unidadesInfo._personalizacao
+    && igreja.unidadesInfo._personalizacao.tema;
+  return TEMAS_IGREJA.includes(tema) ? tema : "padrao";
+};
+function aplicarTemaIgreja(igreja) {
+  document.documentElement.dataset.temaIgreja = temaDaIgreja(igreja);
+}
 const lancamentosDaIgreja = () => { const i = igrejaAtual();
   return i ? estado.lancamentos.filter(l => l.igrejaId === i.id) : []; };
 /* Área aberta na sessão: pastor (administrativo) troca entre Suporte,
@@ -3791,9 +3801,20 @@ function atualizarTudo() {
   if (!usuario || !igreja) return;
   const area = areaAtual();
   const liberadas = areasLiberadasUsuario(usuario, igreja, hojeISO());
+  aplicarTemaIgreja(igreja);
+  const logoTopo = $("topo-igreja-logo");
+  if (logoTopo) {
+    logoTopo.hidden = !igreja.documentoLogo;
+    if (igreja.documentoLogo) logoTopo.src = igreja.documentoLogo;
+    const simbolo = $("topo-sinodo-simbolo");
+    if (simbolo) simbolo.hidden = !!igreja.documentoLogo;
+  }
   $("topo-igreja").textContent = igreja.nome;
   const faixaDemo = $("faixa-demo");
   if (faixaDemo) faixaDemo.hidden = !igreja.exemplo;
+  const blocoExemplos = $("bloco-exemplos");
+  if (blocoExemplos) blocoExemplos.hidden =
+    !String(igreja.id || "").startsWith("igreja-exemplo");
   $("topo-nome").textContent = usuario.nome + " · " + TIPOS[area]
     + (area === "financeiro" && papelAtual() ? " (" + PAPEIS[papelAtual()] + ")" : "")
     + (area === "administrativo"
@@ -4166,6 +4187,14 @@ function desenharAcesso() {
   $("igreja-pix-chave").value = igreja.pix.chave || "";
   $("igreja-pix-nome").value = igreja.pix.nome || "";
   $("igreja-pix-banco").value = igreja.pix.banco || "";
+  const logoPrevia = $("igreja-logo-previa");
+  if (logoPrevia) {
+    logoPrevia.hidden = !igreja.documentoLogo;
+    if (igreja.documentoLogo) logoPrevia.src = igreja.documentoLogo;
+  }
+  document.querySelectorAll('input[name="igreja-tema"]').forEach(campo => {
+    campo.checked = campo.value === temaDaIgreja(igreja);
+  });
   const pessoas = estado.usuarios.filter(u => u.igrejaId === igreja.id);
   $("lista-usuarios").innerHTML = pessoas.map(u => {
     const p = permissoesUsuario(u);
@@ -4206,7 +4235,11 @@ function desenharAcesso() {
         <label>Endereço <input data-unidade-endereco="${esc(u)}" value="${esc(info.endereco || "")}"></label>
         <label>Foto da congregação (link) <input data-unidade-foto="${esc(u)}"
           value="${esc(String(info.foto || "").startsWith("data:") ? "" : info.foto || "")}"
-          placeholder="https://.../foto.jpg"></label></div>` : ""}
+          placeholder="https://.../foto.jpg"></label></div>
+        ${info.foto ? `<img class="unidade-foto-previa" src="${esc(info.foto)}" alt="Foto de ${esc(u)}">` : ""}
+        <label>Enviar foto de ${esc(u)} do celular
+          <input type="file" accept="image/*" data-unidade-foto-arquivo="${esc(u)}">
+        </label>` : ""}
       </div>
       ${administrativo && igreja.unidades.length > 1 ? `<button type="button" class="perigo" data-unidade="${esc(u)}" style="border:1px solid var(--borda);background:#fff;border-radius:9px;padding:.4rem .65rem;font-weight:700">Remover</button>` : ""}
       </li>`;
@@ -6483,6 +6516,49 @@ $("lista-unidades").addEventListener("change", ev => {
     salvar(); recado("Foto de " + unidade + " salva.");
   }
 });
+$("lista-unidades").addEventListener("change", async ev => {
+  const campoArquivo = ev.target.closest("input[data-unidade-foto-arquivo]");
+  if (!campoArquivo || !ehGerenciador()) return;
+  const arquivo = campoArquivo.files[0];
+  const unidade = campoArquivo.dataset.unidadeFotoArquivo;
+  campoArquivo.value = "";
+  if (!arquivo) return;
+  const imagem = await lerLogoDocumento(arquivo);
+  if (!imagem) { recado("Não consegui ler essa foto. Tente outra."); return; }
+  const igreja = igrejaAtual();
+  igreja.unidadesInfo[unidade] = igreja.unidadesInfo[unidade] || {};
+  const anterior = igreja.unidadesInfo[unidade].foto || "";
+  const deltaMB = Math.max(0, (bytesImagemGuardada(imagem)
+    - bytesImagemGuardada(anterior)) / (1024 * 1024));
+  const limiteFoto = verificarLimiteGratis(igreja, "armazenamentoMB",
+    estado, hojeISO(), deltaMB || 0.000001);
+  if (!limiteFoto.ok) { recado(limiteFoto.mensagem); return; }
+  igreja.unidadesInfo[unidade].foto = imagem;
+  if (!salvar()) { igreja.unidadesInfo[unidade].foto = anterior; return; }
+  atualizarTudo();
+  recado("Foto de " + unidade + " salva.");
+});
+$("igreja-logo-arquivo").addEventListener("change", async () => {
+  if (!ehGerenciador()) return;
+  const arquivo = $("igreja-logo-arquivo").files[0];
+  $("igreja-logo-arquivo").value = "";
+  if (arquivo) {
+    await guardarImagemDocumento("documentoLogo", arquivo, "Logo da igreja");
+    atualizarTudo();
+  }
+});
+document.querySelectorAll('input[name="igreja-tema"]').forEach(campo => {
+  campo.addEventListener("change", () => {
+    if (!ehGerenciador() || !campo.checked) return;
+    const igreja = igrejaAtual();
+    igreja.unidadesInfo = igreja.unidadesInfo || {};
+    igreja.unidadesInfo._personalizacao = {
+      ...(igreja.unidadesInfo._personalizacao || {}), tema: campo.value };
+    aplicarTemaIgreja(igreja);
+    salvar();
+    recado("Cor do layout salva para toda a igreja.");
+  });
+});
 /* Fichas em PDF (Junio, 29/12/2026), além do CSV: ficha de um membro
    e lista de fichas, geradas no próprio app como os documentos, sem
    depender da janela de imprimir do celular. Só a área Pastoral
@@ -6887,6 +6963,7 @@ $("lista-unidades").addEventListener("click", ev => {
 $("botao-carregar-exemplos").addEventListener("click", () => {
   if (!ehGerenciador()) return;
   const igreja = igrejaAtual();
+  if (!String(igreja.id || "").startsWith("igreja-exemplo")) return;
   const novos = exemplos().map(l => ({ ...l, id: uid() + Math.random().toString(36).slice(2, 6), igrejaId: igreja.id }));
   estado.lancamentos.push(...novos); salvar(); atualizarTudo();
   recado("Exemplos carregados, marcados como EXEMPLO.");
@@ -6894,6 +6971,7 @@ $("botao-carregar-exemplos").addEventListener("click", () => {
 $("botao-remover-exemplos").addEventListener("click", () => {
   if (!ehGerenciador()) return;
   const igreja = igrejaAtual();
+  if (!String(igreja.id || "").startsWith("igreja-exemplo")) return;
   if (!confirm("Remover todos os lançamentos de exemplo desta igreja?")) return;
   estado.lancamentos = estado.lancamentos.filter(l => !(l.igrejaId === igreja.id && l.exemplo));
   salvar(); atualizarTudo(); recado("Exemplos removidos.");

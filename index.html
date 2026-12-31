@@ -445,7 +445,8 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 <div id="app" hidden>
   <header class="topo">
     <div class="topo-marca">
-      <svg viewBox="0 0 64 64" width="38" height="38" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#12294d"/><circle cx="32" cy="32" r="29" fill="none" stroke="#c9a227" stroke-width="2"/><text x="32" y="43" text-anchor="middle" font-family="Georgia,serif" font-size="30" font-weight="bold" fill="#e8c766">S</text></svg>
+      <img id="topo-igreja-logo" class="topo-igreja-logo" alt="" hidden>
+      <svg id="topo-sinodo-simbolo" viewBox="0 0 64 64" width="38" height="38" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#12294d"/><circle cx="32" cy="32" r="29" fill="none" stroke="#c9a227" stroke-width="2"/><text x="32" y="43" text-anchor="middle" font-family="Georgia,serif" font-size="30" font-weight="bold" fill="#e8c766">S</text></svg>
       <div>
         <strong>SINODO</strong>
         <span id="topo-igreja"></span>
@@ -683,6 +684,20 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <div class="acoes">
           <button type="button" class="botao claro" data-ir="podcast">🎙️ Abrir Podcast e enviar episódio</button>
         </div>
+        <h4>Logo e cores da igreja</h4>
+        <p class="nota">A logo aparece no cabeçalho e no início. As cores valem para toda a igreja, em todos os aparelhos.</p>
+        <img id="igreja-logo-previa" class="igreja-logo-previa" alt="Prévia da logo da igreja" hidden>
+        <label>Enviar logo do celular
+          <input id="igreja-logo-arquivo" type="file" accept="image/*">
+        </label>
+        <fieldset class="temas-igreja">
+          <legend>Cor do layout</legend>
+          <label><input type="radio" name="igreja-tema" value="padrao"><span class="amostra-tema tema-padrao"></span>Azul e dourado</label>
+          <label><input type="radio" name="igreja-tema" value="verde"><span class="amostra-tema tema-verde"></span>Verde e dourado</label>
+          <label><input type="radio" name="igreja-tema" value="vinho"><span class="amostra-tema tema-vinho"></span>Vinho e dourado</label>
+          <label><input type="radio" name="igreja-tema" value="marrom"><span class="amostra-tema tema-marrom"></span>Marrom e dourado</label>
+          <label><input type="radio" name="igreja-tema" value="roxo"><span class="amostra-tema tema-roxo"></span>Roxo e prata</label>
+        </fieldset>
         <h4>Dízimo e oferta (Pix da igreja)</h4>
         <label>Chave Pix <input id="igreja-pix-chave"></label>
         <div class="dois">
@@ -711,7 +726,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <p id="pedidos-vazio" class="nota">Nenhum pedido recebido ainda.</p>
       </div>
 
-      <div class="bloco">
+      <div class="bloco" id="bloco-exemplos" hidden>
         <h3>Exemplos</h3>
         <p class="nota">Conteúdos marcados como EXEMPLO, só para conhecer o SINODO.</p>
         <div class="acoes">

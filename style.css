@@ -392,3 +392,20 @@ a.botao{display:inline-block}
 @media print{.barra-inferior,.menu,.menu-fundo,.atalhos-inicio{display:none!important}#app main{padding-bottom:1rem}}
 .inicio-igreja h2.aniversario-destaque{background:none;border:0;padding:0;color:#ffe9a8}
 @media(max-width:640px){.topo{padding:.6rem .7rem}.topo-usuario .botao{padding:.45rem .6rem;font-size:.82rem;white-space:nowrap}.topo-marca span{max-width:34vw}}
+
+/* Personalização por igreja: logo, foto da congregação e cores prontas */
+.topo-igreja-logo{width:42px;height:42px;object-fit:contain;background:#fff;border-radius:10px;padding:2px}
+.igreja-logo-previa{max-width:180px;max-height:120px;object-fit:contain;display:block;margin:.5rem 0}
+.unidade-foto-previa{width:100%;max-height:220px;object-fit:cover;border-radius:14px;margin:.5rem 0}
+.temas-igreja{display:grid;gap:.55rem;border:1px solid var(--borda);border-radius:14px;padding:.8rem}
+.temas-igreja label{display:flex;align-items:center;gap:.6rem;font-weight:700}
+.amostra-tema{width:42px;height:24px;border-radius:999px;border:1px solid var(--borda);display:inline-block}
+.tema-padrao{background:linear-gradient(90deg,#12294d 55%,#c9a227 55%)}
+.tema-verde{background:linear-gradient(90deg,#123f2b 55%,#c9a227 55%)}
+.tema-vinho{background:linear-gradient(90deg,#4a1020 55%,#c9a227 55%)}
+.tema-marrom{background:linear-gradient(90deg,#3d2415 55%,#c9a227 55%)}
+.tema-roxo{background:linear-gradient(90deg,#32184f 55%,#c7cbd6 55%)}
+html[data-tema-igreja="verde"]{--azul:#123f2b;--azul2:#1c5a3c}
+html[data-tema-igreja="vinho"]{--azul:#4a1020;--azul2:#6b1a30}
+html[data-tema-igreja="marrom"]{--azul:#3d2415;--azul2:#5a3820}
+html[data-tema-igreja="roxo"]{--azul:#32184f;--azul2:#47246e;--dourado:#c7cbd6;--dourado-claro:#eef0f5}
