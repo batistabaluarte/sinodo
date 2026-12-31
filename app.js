@@ -22,21 +22,27 @@ function pode(papel, acao) {
    por pessoa. Só dois planos: Grátis completo até 30 usuários, com
    limites de uso, e Plano completo mensal ou anual por faixa de
    usuários com acesso (31-70, 71-110, 111-260, 261-510, 511-1010,
-   1011-2510, 2511-5010), com Suporte, Pastoral e Membro e sem os
-   limites do grátis. Anual equivale a pagar 10 meses e ganhar 2.
+   1011-2510, 2511-5010), com Suporte, Pastoral e Membro e sem
+   limites de congregações, lançamentos, documentos nem
+   armazenamento geral: a faixa de usuários define o preço e só o
+   limite de episódios de podcast/vídeo guardados: 25 em todas as
+   faixas do completo (por link/YouTube, ilimitado). A partir de 5
+   guardados, a Pastoral é avisada para converter os antigos para
+   link do YouTube e liberar espaço. Ajuste final de 31/12/2026. Anual
+   equivale a pagar 10 meses e ganhar 2.
    Sem plano simples: igreja antiga gravada como simples conta como
    completo, sem perder acesso nem vencimento já pago. Igreja vencida ou
    bloqueada por Desenvolvedor: Angel, K. não entra em nenhuma
    área, sem afetar as outras igrejas. Valores só no portal e no
    desenvolvedor; na entrada e na Pastoral, só as faixas. */
 const FAIXAS_PLANO_COMPLETO = [
-  { minimo: 31, maximo: 70, rotulo: "31 a 70", valor: 50 },
-  { minimo: 71, maximo: 110, rotulo: "71 a 110", valor: 64 },
-  { minimo: 111, maximo: 260, rotulo: "111 a 260", valor: 69 },
-  { minimo: 261, maximo: 510, rotulo: "261 a 510", valor: 84 },
-  { minimo: 511, maximo: 1010, rotulo: "511 a 1010", valor: 94 },
-  { minimo: 1011, maximo: 2510, rotulo: "1011 a 2510", valor: 184 },
-  { minimo: 2511, maximo: 5010, rotulo: "2511 a 5010", valor: 234 }
+  { minimo: 31, maximo: 70, rotulo: "31 a 70", valor: 50, podcastEpisodios: 25 },
+  { minimo: 71, maximo: 110, rotulo: "71 a 110", valor: 64, podcastEpisodios: 25 },
+  { minimo: 111, maximo: 260, rotulo: "111 a 260", valor: 69, podcastEpisodios: 25 },
+  { minimo: 261, maximo: 510, rotulo: "261 a 510", valor: 84, podcastEpisodios: 25 },
+  { minimo: 511, maximo: 1010, rotulo: "511 a 1010", valor: 94, podcastEpisodios: 25 },
+  { minimo: 1011, maximo: 2510, rotulo: "1011 a 2510", valor: 184, podcastEpisodios: 25 },
+  { minimo: 2511, maximo: 5010, rotulo: "2511 a 5010", valor: 234, podcastEpisodios: 25 }
 ];
 const PLANOS = {
   gratis: { rotulo: "Plano Grátis",
@@ -67,7 +73,8 @@ function rotuloFaixaPlano(igreja) {
    pequena usar de verdade e claros para crescer ao Plano completo.
    Mural, avisos, cultos, orações, devocional e podcast por link não
    têm limite artificial. Desenvolvedor: Angel, K. pode conceder
-   exceção manual mudando estes limites só daquela igreja. */
+   exceção manual mudando estes limites só daquela igreja, só no
+   grátis. Plano completo não tem limites de recursos. */
 const LIMITES_GRATIS = { usuarios: 30, lancamentosMes: 100,
   documentosMes: 20, unidades: 2, podcastEpisodios: 3,
   armazenamentoMB: 100 };
@@ -83,6 +90,123 @@ function normalizarLimitesGratis(limites) {
 }
 function limitesGratis(igreja) {
   return normalizarLimitesGratis(igreja && igreja.planoGratisLimites);
+}
+/* Único limite do Plano completo: 25 episódios de podcast/vídeo
+   guardados em todas as faixas. Por link/YouTube, ilimitado.
+   Desenvolvedor: Angel, K. pode conceder exceção manual
+   de episódios guardados só daquela igreja
+   (planoLimitesExcecao.podcastEpisodios, só amplia a faixa),
+   preservada ao marcar pago, editar ou criar. No grátis, a exceção
+   continua em planoGratisLimites, junto dos demais limites. */
+function excecaoPodcastGuardado(igreja) {
+  const fonte = igreja && igreja.planoLimitesExcecao;
+  const valor = Number(fonte && fonte.podcastEpisodios);
+  return Number.isInteger(valor) && valor > 0 ? valor : null;
+}
+function normalizarExcecaoPodcast(valor, base) {
+  const numero = Number(valor && typeof valor === "object"
+    ? valor.podcastEpisodios : valor);
+  return Number.isInteger(numero) && numero > (Number(base) || 0)
+    ? { podcastEpisodios: numero } : {};
+}
+function faixaPodcastGuardado(igreja) {
+  if (!igreja || ehPlanoGratis(igreja)
+      || tipoPlano(igreja) !== "completo" || !igreja.plano) return null;
+  const usuarios = Number(igreja.planoUsuarios);
+  let faixa = FAIXAS_PLANO_COMPLETO.find(f =>
+    Number.isInteger(usuarios) && usuarios >= f.minimo
+      && usuarios <= f.maximo);
+  if (!faixa) faixa = usuarios > 5010
+    ? FAIXAS_PLANO_COMPLETO[FAIXAS_PLANO_COMPLETO.length - 1]
+    : FAIXAS_PLANO_COMPLETO[0];
+  return { faixa, base: 25, proxima: null };
+}
+function limitePodcastGuardado(igreja) {
+  if (ehPlanoGratis(igreja)) return limitesGratis(igreja).podcastEpisodios;
+  const info = faixaPodcastGuardado(igreja);
+  if (!info) return null;
+  return Math.max(info.base, excecaoPodcastGuardado(igreja) || 0);
+}
+function formatarNumeroLimite(valor) {
+  return (Number(valor) || 0).toLocaleString("pt-BR");
+}
+function avisoPodcastGuardado(igreja, uso, limite) {
+  /* Aviso antes do limite (Junio, 31/12/2026): completo a partir
+     de 5 guardados; grátis ao chegar a 2 de 3. O caminho é colar o
+     link do YouTube do episódio guardado mais antigo: libera 1
+     espaço e o episódio continua tocando pelo link. */
+  if (limite == null || !uso) return "";
+  const gratis = ehPlanoGratis(igreja);
+  const limiar = gratis ? Math.max(1, limite - 1) : 5;
+  if (uso < limiar) return "";
+  const antigo = episodioGuardadoMaisAntigo(igreja);
+  const nome = antigo ? " (\""
+    + String(antigo.titulo || "episódio mais antigo") + "\")" : "";
+  if (uso >= limite) {
+    return " Limite de episódios guardados atingido: cole o link do "
+      + "YouTube do episódio guardado mais antigo" + nome
+      + " no botão Converter para link, para liberar 1 espaço. "
+      + "O episódio continua tocando pelo link e nada é apagado "
+      + "sem link válido.";
+  }
+  return " Aviso: para não travar nos próximos episódios, cole o "
+    + "link do YouTube do episódio guardado mais antigo" + nome
+    + " no botão Converter para link. Libera 1 espaço e o episódio "
+    + "continua tocando pelo link.";
+}
+function textoUsoPodcast(igreja, dados, hoje) {
+  const limite = limitePodcastGuardado(igreja);
+  if (limite == null) return "";
+  const remoto = Number(igreja && igreja.podcastGuardadosRemoto);
+  const uso = Number.isInteger(remoto) && remoto >= 0
+    && !(dados && (igreja.podcasts || []).length)
+    ? remoto
+    : usoPlanoGratis(igreja, dados, hoje).podcastEpisodios;
+  const info = faixaPodcastGuardado(igreja);
+  const excecao = info && limite > info.base
+    ? ", com exceção manual do desenvolvedor (limite do completo: "
+      + formatarNumeroLimite(info.base) + ")" : "";
+  return "Episódios de podcast/vídeo guardados: "
+    + formatarNumeroLimite(uso) + " de " + formatarNumeroLimite(limite)
+    + excecao + ". Por link/YouTube, ilimitado."
+    + avisoPodcastGuardado(igreja, uso, limite);
+}
+/* Episódio guardado mais antigo (data, depois criação): é ele que a
+   Pastoral converte para link do YouTube para liberar espaço. */
+function episodioGuardadoMaisAntigo(igreja) {
+  const guardados = ((igreja && igreja.podcasts) || [])
+    .filter(episodioGuardado);
+  if (!guardados.length) return null;
+  return guardados.slice().sort((a, b) =>
+    String(a.data || "").localeCompare(String(b.data || ""))
+    || String(a.criadoEm || "").localeCompare(String(b.criadoEm || "")))[0];
+}
+/* Troca o arquivo guardado pelo link do YouTube, só com link
+   válido: sem link válido, nada muda e nada é apagado. Devolve o
+   arquivo local e o caminho do storage para a tela apagar DEPOIS
+   de salvar o link. O episódio continua publicado e tocando. */
+function converterEpisodioParaLink(igreja, episodioId, link) {
+  const episodio = ((igreja && igreja.podcasts) || [])
+    .find(e => e.id === episodioId);
+  if (!episodio || !episodioGuardado(episodio)) {
+    return { ok: false, mensagem: "Escolha um episódio guardado para converter." };
+  }
+  const texto = String(link || "").trim();
+  if (!youtubeIdPodcast(texto)) {
+    return { ok: false,
+      mensagem: "Cole um link válido do YouTube deste episódio. "
+        + "Sem link válido, o arquivo guardado continua como está "
+        + "e nada é apagado." };
+  }
+  const arquivoLocalId = episodio.videoId || episodio.audioId || "";
+  const caminhoStorage = episodio.videoCaminho || episodio.audioCaminho || "";
+  episodio.tipoMidia = "video";
+  episodio.videoUrl = texto;
+  episodio.audioUrl = "";
+  episodio.audioId = ""; episodio.videoId = "";
+  episodio.audioCaminho = ""; episodio.videoCaminho = "";
+  episodio.arquivoNome = ""; episodio.arquivoTamanho = 0;
+  return { ok: true, episodio, arquivoLocalId, caminhoStorage };
 }
 function ehPlanoGratis(igreja) {
   return !!(igreja && (igreja.planoGratis || igreja.planoTeste
@@ -145,7 +269,8 @@ function rotuloPlano(igreja) {
    documentos do mês de referência, unidades e episódios de podcast
    com áudio guardado (link não conta). Ao atingir o limite, nada é
    apagado e ninguém é trancado: só o novo excedente espera o Plano
-   completo ou uma exceção do desenvolvedor. */
+   completo ou uma exceção do desenvolvedor. Plano completo não tem
+   trava de uso: a faixa de usuários só define o preço. */
 function contarUsuariosComAcesso(usuarios, igrejaId) {
   return (usuarios || []).filter(u => u.igrejaId === igrejaId
     && areasDoUsuario(u).length).length;
@@ -201,9 +326,29 @@ const ROTULOS_LIMITE_GRATIS = { usuarios: "usuários com acesso",
   documentosMes: "documentos emitidos neste mês",
   unidades: "unidades", podcastEpisodios: "episódios de podcast guardados",
   armazenamentoMB: "MB de fotos e comprovantes" };
+function mensagemLimitePodcastCompleto(igreja, limite) {
+  const antigo = episodioGuardadoMaisAntigo(igreja);
+  return "Sua igreja atingiu o limite do Plano completo de "
+    + formatarNumeroLimite(limite)
+    + " episódios de podcast/vídeo guardados. "
+    + "Cole o link do YouTube do episódio guardado mais antigo"
+    + (antigo ? " (\"" + String(antigo.titulo || "") + "\")" : "")
+    + " no botão Converter para link, na tela Podcast: libera 1 "
+    + "espaço e o episódio continua tocando pelo link. "
+    + "Episódio por link/YouTube é ilimitado. "
+    + "Quem já usa continua entrando e nada foi apagado sem link válido.";
+}
 function mensagemLimiteGratis(recurso, limite) {
-  const caminho = "Para continuar, fale com o desenvolvedor sobre o "
-    + "Plano completo. Quem já usa continua entrando e nada foi apagado.";
+  const caminho = recurso === "podcastEpisodios"
+    ? "Para continuar, fale com o desenvolvedor sobre o Plano "
+      + "completo, com 25 episódios guardados e link/YouTube "
+      + "ilimitado, ou converta o episódio guardado mais antigo "
+      + "para link do YouTube e libere 1 espaço. "
+      + "Quem já usa continua entrando e nada foi apagado."
+    : "Para continuar, fale com o desenvolvedor sobre o "
+      + "Plano completo, sem limites de congregações, lançamentos, "
+      + "documentos e armazenamento geral. "
+      + "Quem já usa continua entrando e nada foi apagado.";
   const textos = {
     usuarios: "Sua igreja cresceu e atingiu o limite do Plano Grátis de "
       + limite + " usuários com acesso. ",
@@ -216,7 +361,7 @@ function mensagemLimiteGratis(recurso, limite) {
     unidades: "Sua igreja atingiu o limite do Plano Grátis de "
       + limite + " unidades. ",
     podcastEpisodios: "Sua igreja atingiu o limite do Plano Grátis de "
-      + limite + " episódios de podcast com áudio guardado. "
+      + limite + " episódios de podcast com áudio ou vídeo guardado. "
       + "Episódio por link continua liberado. ",
     armazenamentoMB: "Sua igreja atingiu o limite do Plano Grátis de "
       + limite + " MB de fotos e comprovantes guardados. "
@@ -225,13 +370,31 @@ function mensagemLimiteGratis(recurso, limite) {
   return (textos[recurso] || "Limite do Plano Grátis atingido. ") + caminho;
 }
 function verificarLimiteGratis(igreja, recurso, dados, hoje, quantidade) {
+  /* Nome antigo mantido. Travas do grátis em todos os recursos;
+     no Plano completo, só episódios de podcast/vídeo guardados,
+     em todas as faixas (link/YouTube ilimitado). Congregações,
+     lançamentos, documentos, armazenamento geral e usuários não
+     têm trava no completo: a faixa define preço e podcast. */
+  const novos = Number(quantidade) > 0 ? Number(quantidade) : 1;
+  if (!ehPlanoGratis(igreja)) {
+    if (recurso !== "podcastEpisodios") {
+      return { ok: true, uso: 0, limite: null, mensagem: "" };
+    }
+    const limite = limitePodcastGuardado(igreja);
+    if (limite == null) {
+      return { ok: true, uso: 0, limite: null, mensagem: "" };
+    }
+    const uso = usoPlanoGratis(igreja, dados, hoje).podcastEpisodios || 0;
+    const ok = uso + novos <= limite;
+    return { ok, uso, limite,
+      mensagem: ok ? "" : mensagemLimitePodcastCompleto(igreja, limite) };
+  }
   const limites = limitesGratis(igreja);
   const limite = limites[recurso];
-  if (!ehPlanoGratis(igreja) || limite == null) {
-    return { ok: true, uso: 0, limite: limite == null ? null : limite, mensagem: "" };
+  if (limite == null) {
+    return { ok: true, uso: 0, limite: null, mensagem: "" };
   }
   const uso = usoPlanoGratis(igreja, dados, hoje)[recurso] || 0;
-  const novos = Number(quantidade) > 0 ? Number(quantidade) : 1;
   const ok = uso + novos <= limite;
   return { ok, uso, limite,
     mensagem: ok ? "" : mensagemLimiteGratis(recurso, limite) };
@@ -830,9 +993,21 @@ function marcarPago(igreja, dados, hoje) {
   igreja.planoAte = dados.vencimento
     || vencimentoDoPlano(igreja.plano, dados.pagamentoEm) || null;
   igreja.planoBloqueado = false;
-  /* Marcar pago sai do grátis e remove os limites de uso. */
+  /* Marcar pago sai do grátis e remove os limites do grátis. No
+     completo só fica o limite de episódios guardados da faixa, com
+     a exceção manual de podcast preservada: dados.excecaoPodcast
+     (número ou objeto) manda; sem ele, vale a exceção já concedida
+     ou a exceção de podcast que a igreja tinha no grátis. */
+  const excecaoAnterior = excecaoPodcastGuardado(igreja)
+    || (ehPlanoGratis(igreja)
+      && limitesGratis(igreja).podcastEpisodios > LIMITES_GRATIS.podcastEpisodios
+      ? limitesGratis(igreja).podcastEpisodios : null);
   igreja.planoGratis = false;
   igreja.planoGratisLimites = null;
+  igreja.planoLimitesExcecao = normalizarExcecaoPodcast(
+    dados.excecaoPodcast !== undefined && dados.excecaoPodcast !== null
+      ? dados.excecaoPodcast : excecaoAnterior,
+    (faixaPodcastGuardado(igreja) || {}).base);
   igreja.planoTeste = false;
   igreja.planoTesteInicio = null;
   igreja.planoTesteDias = null;
@@ -844,6 +1019,9 @@ function marcarPago(igreja, dados, hoje) {
 }
 function iniciarGratis(igreja, limites) {
   if (!igreja) return null;
+  /* Exceção de podcast do completo entra nos limites do grátis
+     quando o desenvolvedor não informa limites novos. */
+  const excecaoPodcastAnterior = excecaoPodcastGuardado(igreja);
   igreja.planoTipo = "completo"; /* no banco, grátis é completo com a marca */
   igreja.plano = null;
   igreja.planoUsuarios = null;
@@ -851,7 +1029,11 @@ function iniciarGratis(igreja, limites) {
   igreja.planoPagamentoEm = null;
   igreja.planoAte = null;
   igreja.planoGratis = true;
-  igreja.planoGratisLimites = normalizarLimitesGratis(limites);
+  igreja.planoLimitesExcecao = {};
+  igreja.planoGratisLimites = normalizarLimitesGratis(
+    limites && typeof limites === "object" ? limites
+      : excecaoPodcastAnterior
+        ? { podcastEpisodios: excecaoPodcastAnterior } : limites);
   igreja.planoTeste = false;
   igreja.planoTesteInicio = null;
   igreja.planoTesteDias = null;
@@ -1704,6 +1886,10 @@ if (typeof module !== "undefined" && module.exports) {
     planoAtivo, acessoLiberado, motivoBloqueio, situacaoPlano, diasEntreISO,
     AREAS_TESTE, normalizarAreasTeste, areasTeste, rotuloAreas, diasTeste,
     LIMITES_GRATIS, normalizarLimitesGratis, limitesGratis, ehPlanoGratis,
+    excecaoPodcastGuardado, normalizarExcecaoPodcast,
+    faixaPodcastGuardado, limitePodcastGuardado, formatarNumeroLimite,
+    textoUsoPodcast, avisoPodcastGuardado, episodioGuardadoMaisAntigo,
+    converterEpisodioParaLink, mensagemLimitePodcastCompleto,
     contarUsuariosComAcesso, usoPlanoGratis, verificarLimiteGratis,
     bytesImagemGuardada, usoArmazenamentoMB,
     mensagemLimiteGratis, resumoUsoGratis, iniciarGratis,
@@ -1814,6 +2000,11 @@ function padroesIgreja(igreja) {
   igreja.planoGratis = !!igreja.planoGratis;
   igreja.planoGratisLimites = igreja.planoGratis
     ? normalizarLimitesGratis(igreja.planoGratisLimites) : null;
+  /* Exceção manual de episódios guardados do completo: só o número
+     acima da faixa fica gravado; no grátis ela mora nos limites. */
+  igreja.planoLimitesExcecao = igreja.planoGratis ? {}
+    : normalizarExcecaoPodcast(igreja.planoLimitesExcecao,
+        (faixaPodcastGuardado(igreja) || {}).base);
   if (igreja.planoGratis) {
     igreja.planoTipo = "completo";
     igreja.plano = null; igreja.planoUsuarios = null; igreja.planoValor = null;
@@ -2559,6 +2750,7 @@ function igrejaDoBanco(linha) {
     planoAte: linha.plano_ate || null, planoBloqueado: !!linha.plano_bloqueado,
     planoGratis: !!linha.plano_gratis,
     planoGratisLimites: linha.plano_gratis_limites || null,
+    planoLimitesExcecao: linha.plano_limites_excecao || {},
     planoTeste: !!linha.plano_teste, planoTesteInicio: linha.plano_teste_inicio || null,
     planoTesteDias: linha.plano_teste_dias || null,
     planoTesteAreas: linha.plano_teste_areas || [],
@@ -2946,6 +3138,9 @@ async function carregarDonoReal() {
   ]);
   const reais = (igrejas || []).map(item => {
     const igreja = igrejaDoBanco(item.igreja);
+    if (item.podcastGuardados !== undefined) {
+      igreja.podcastGuardadosRemoto = Number(item.podcastGuardados);
+    }
     const usuarios = (item.usuarios || []).map(acesso =>
       usuarioDoBanco({ ...acesso, igreja_id: igreja.id }, {}));
     return { igreja, usuarios };
@@ -2999,7 +3194,8 @@ async function sincronizarDonoReal() {
           p_resp_tipo: responsavel ? responsavel.tipo : null,
           p_resp_membro: respPermissoes ? respPermissoes.membro : null,
           p_resp_suporte_papel: respPermissoes ? respPermissoes.suporte : null,
-          p_resp_pastoral_nivel: respPermissoes ? respPermissoes.pastoral : null });
+          p_resp_pastoral_nivel: respPermissoes ? respPermissoes.pastoral : null,
+          p_limites_excecao: igreja.planoLimitesExcecao || {} });
         const idAntigo = igreja.id;
         igreja.id = novoId;
         estado.usuarios.forEach(u => {
@@ -3024,7 +3220,8 @@ async function sincronizarDonoReal() {
           p_nome: igreja.nome, p_plano_tipo: igreja.planoTipo,
           p_plano: igreja.plano, p_usuarios: igreja.planoUsuarios,
           p_valor: igreja.planoValor,
-          p_pagamento_em: igreja.planoPagamentoEm, p_vencimento: igreja.planoAte });
+          p_pagamento_em: igreja.planoPagamentoEm, p_vencimento: igreja.planoAte,
+          p_limites_excecao: igreja.planoLimitesExcecao || {} });
       }
       if (!!anterior.planoBloqueado !== !!igreja.planoBloqueado) {
         await rpcReal("sinodo_dono_bloquear",
@@ -3864,10 +4061,12 @@ function desenharAcesso() {
         ? "Suporte, Pastoral e Membro liberados. Uso do grátis: "
           + resumoUsoGratis(igreja, estado, hojeISO())
           + ". Mural, avisos, cultos, orações, devocional e podcast por "
-          + "link sem limite. Ao crescer além dos limites, fale com o "
+          + "link/YouTube ilimitado. Ao crescer além dos limites, fale com o "
           + "desenvolvedor sobre o Plano completo mensal ou anual (pague 10 meses, ganhe 2), por faixa de "
           + "usuários com acesso."
-        : "Suporte, Pastoral e Membro liberados, sem os limites do grátis.");
+        : "Suporte, Pastoral e Membro liberados, sem limites de "
+          + "congregações, lançamentos, documentos e armazenamento "
+          + "geral. " + textoUsoPodcast(igreja, estado, hojeISO()));
   $("igreja-nome").value = igreja.nome;
   $("igreja-aviso").value = igreja.aviso || "";
   $("igreja-pix-chave").value = igreja.pix.chave || "";
@@ -4748,6 +4947,35 @@ function desenharPodcast() {
   const pastoral = ehPastoral();
   $("form-podcast").hidden = !pastoral;
   $("bloco-podcast-pastoral").hidden = !pastoral;
+  if ($("podcast-uso")) {
+    $("podcast-uso").textContent = pastoral
+      ? textoUsoPodcast(igreja, estado, hojeISO()) : "";
+  }
+  /* Aviso e conversão antes/no limite: completo a partir de 5
+     guardados, grátis ao chegar a 2 de 3 (ou um antes do limite
+     com exceção). Botão converte o guardado mais antigo. */
+  const blocoConverter = $("podcast-converter-bloco");
+  if (blocoConverter) {
+    const limite = limitePodcastGuardado(igreja);
+    const uso = usoPlanoGratis(igreja, estado, hojeISO()).podcastEpisodios;
+    const limiar = ehPlanoGratis(igreja)
+      ? Math.max(1, (limite || 3) - 1) : 5;
+    const antigo = episodioGuardadoMaisAntigo(igreja);
+    const mostrar = pastoral && antigo && limite != null && uso >= limiar;
+    blocoConverter.hidden = !mostrar;
+    if (mostrar) {
+      $("podcast-converter-texto").textContent =
+        (uso >= limite
+          ? "Limite de episódios guardados atingido (" + uso + " de "
+            + limite + "). "
+          : "Aviso: " + uso + " de " + limite
+            + " episódios guardados. ")
+        + "Cole o link do YouTube do episódio guardado mais antigo, \""
+        + (antigo.titulo || "") + "\""
+        + (antigo.data ? " (" + dataBR(antigo.data) + ")" : "")
+        + ", para liberar 1 espaço. O episódio continua tocando pelo link.";
+    }
+  }
   if (pastoral && !$("podcast-novo-data").value) $("podcast-novo-data").value = hojeISO();
   const semana = episodioDaSemana(igreja);
   $("podcast-titulo").textContent = semana ? semana.titulo : "Episódio da semana";
@@ -5029,6 +5257,54 @@ $("lista-podcast-pastoral").addEventListener("click", async ev => {
     desenharComunidade();
     recado("Episódio apagado.");
   }
+});
+
+$("botao-converter-podcast").addEventListener("click", async () => {
+  if (!ehPastoral()) return;
+  const igreja = igrejaAtual();
+  const antigo = episodioGuardadoMaisAntigo(igreja);
+  const erro = mensagem => {
+    $("podcast-converter-erro").textContent = mensagem;
+    $("podcast-converter-erro").hidden = false;
+  };
+  $("podcast-converter-erro").hidden = true;
+  if (!antigo) { erro("Nenhum episódio guardado para converter."); return; }
+  const antes = { ...antigo };
+  const resultado = converterEpisodioParaLink(igreja, antigo.id,
+    $("podcast-converter-link").value);
+  if (!resultado.ok) { erro(resultado.mensagem); return; }
+  sincronizarPodcastLegado(igreja);
+  if (!salvar()) {
+    Object.assign(antigo, antes);
+    sincronizarPodcastLegado(igreja);
+    erro("Não consegui salvar o link agora. O arquivo guardado "
+      + "continua como está e nada foi apagado.");
+    return;
+  }
+  /* Link salvo: só agora apaga o arquivo local e o do storage.
+     No banco real, confirma que a linha já guarda o link antes de
+     apagar o arquivo do storage. */
+  if (resultado.arquivoLocalId) {
+    const url = urlsAudioPodcast.get(resultado.arquivoLocalId);
+    if (url) { URL.revokeObjectURL(url); urlsAudioPodcast.delete(resultado.arquivoLocalId); }
+    await apagarAudioPodcast(resultado.arquivoLocalId);
+  }
+  if (MODO_REAL && igreja.id === igrejaRealId && resultado.caminhoStorage) {
+    await sincronizarRemoto();
+    const linha = ((snapshotRemoto || {}).sinodo_podcasts || [])
+      .find(item => item.id === antigo.id);
+    if (linha && linha.video_url === antigo.videoUrl
+        && !linha.audio_caminho && !linha.video_caminho) {
+      urlsAudioPodcast.delete(resultado.caminhoStorage);
+      await apiReal("/storage/v1/object/sinodo-podcast/"
+        + resultado.caminhoStorage, { method: "DELETE" }).catch(() => {});
+    }
+  }
+  $("podcast-converter-link").value = "";
+  desenharComunidade();
+  recado("Episódio \"" + antigo.titulo + "\" convertido para link "
+    + "do YouTube. Liberou 1 espaço de episódio guardado e ele "
+    + "continua tocando pelo link. 🎙️");
 });
 
 /* documentos da igreja: só Pastoral vê, emite e guarda no histórico.
@@ -6474,6 +6750,8 @@ let donoAutenticado = false;
 let donoMarcandoPagoId = null;
 let donoGratisAtivo = false;
 let donoGratisOriginal = null;
+let donoPodcastExcecaoOriginal = null;
+let donoPodcastEditada = false;
 
 $("botao-area-dono").addEventListener("click", () => {
   const form = $("form-dono-senha");
@@ -6600,6 +6878,7 @@ function desenharSenhaDono() {
 }
 function desenharDono() {
   if (!donoAutenticado) return;
+  atualizarBlocoPodcastDono();
   const hoje = hojeISO();
   const situacoes = estado.igrejas.map(i => situacaoPlano(i, hoje));
   $("dono-total-igrejas").textContent = estado.igrejas.length;
@@ -6632,6 +6911,7 @@ function desenharDono() {
           + (igreja.planoValor != null ? " · " + fmt(igreja.planoValor) : " · valor não informado")
           + (igreja.planoPagamentoEm ? " · pago em " + dataBR(igreja.planoPagamentoEm) : " · pagamento não informado")
           + (igreja.planoAte ? " · vencimento em " + dataBR(igreja.planoAte) : " · sem vencimento")
+          + " · " + textoUsoPodcast(igreja, estado, hoje)
         : "Sem plano cadastrado";
     return `<li><div class="info">
       <div class="titulo">${esc(igreja.nome)}
@@ -6682,7 +6962,42 @@ function atualizarNotaGratisDono() {
     + limites.podcastEpisodios + " episódios guardados e "
     + limites.armazenamentoMB + " MB de fotos e comprovantes. "
     + "Mudar os números é exceção manual só desta igreja. "
-    + "Para sair dos limites, use Marcar pago no Plano completo.";
+    + "No Plano completo, congregações, lançamentos, documentos e "
+    + "armazenamento geral são sem limite; episódios guardados vão "
+    + "25 em todas as faixas, com link/YouTube ilimitado. A partir "
+    + "de 5 guardados, a Pastoral é avisada para converter os "
+    + "antigos para link do YouTube.";
+}
+function basePodcastFormDono() {
+  const usuarios = usuariosFormDono();
+  const faixa = faixaPlanoCompleto(usuarios);
+  if (faixa && faixa.podcastEpisodios) return faixa.podcastEpisodios;
+  return usuarios > 5010
+    ? FAIXAS_PLANO_COMPLETO[FAIXAS_PLANO_COMPLETO.length - 1].podcastEpisodios
+    : FAIXAS_PLANO_COMPLETO[0].podcastEpisodios;
+}
+function atualizarBlocoPodcastDono() {
+  const bloco = $("dono-podcast-bloco");
+  if (!bloco) return;
+  const completo = !donoGratisAtivo
+    && $("dono-igreja-plano-tipo").value === "completo";
+  bloco.hidden = !completo;
+  if (!completo) return;
+  const base = basePodcastFormDono();
+  if (!donoPodcastEditada) {
+    $("dono-podcast-excecao").value =
+      Math.max(base, donoPodcastExcecaoOriginal || 0);
+  }
+  const valor = Number($("dono-podcast-excecao").value);
+  $("dono-podcast-nota").textContent =
+    "Faixa atual: " + formatarNumeroLimite(base)
+    + " episódios guardados. "
+    + (Number.isInteger(valor) && valor > base
+      ? "Exceção manual desta igreja: " + formatarNumeroLimite(valor)
+        + " episódios guardados, preservada ao marcar pago e ao editar. "
+      : "Sem exceção: vale o limite de 25 do completo. "
+        + "Para conceder exceção, aumente o número. ")
+    + "Por link/YouTube, ilimitado.";
 }
 function aplicarModoGratisDono(ativo, opcoes) {
   const dados = opcoes || {};
@@ -6708,6 +7023,7 @@ function aplicarModoGratisDono(ativo, opcoes) {
     $("dono-igreja-plano-tipo").value = "completo";
   }
   atualizarNotaFaixaDono();
+  atualizarBlocoPodcastDono();
   const id = $("dono-igreja-id").value;
   if (!donoMarcandoPagoId) {
     $("dono-form-salvar").textContent = donoGratisAtivo
@@ -6722,6 +7038,7 @@ function usuariosFormDono() {
 function atualizarNotaFaixaDono() {
   const nota = $("dono-faixa-nota");
   if (!nota) return;
+  atualizarBlocoPodcastDono();
   if (donoGratisAtivo) {
     nota.textContent = "Plano Grátis selecionado: completo até 30 usuários, "
       + "com os limites abaixo.";
@@ -6740,13 +7057,16 @@ function atualizarNotaFaixaDono() {
     nota.textContent = "Até 30 usuários cabe no Plano Grátis. No Plano "
       + "completo, a primeira faixa é 31 a 70 usuários: R$ 50,00/mês.";
   } else if (faixa.orcamento) {
-    nota.textContent = "Informe o valor manual no campo Valor.";
+    nota.textContent = "Informe o valor manual no campo Valor. "
+      + "Episódios guardados: 25, salvo exceção manual abaixo.";
   } else {
     const periodo = $("dono-igreja-plano").value === "anual" ? "anual" : "mensal";
     nota.textContent = "Faixa de " + faixa.rotulo + " usuários com acesso: "
       + "valor sugerido " + fmt(valorSugeridoCompleto(usuarios, periodo))
       + (periodo === "anual" ? "/ano (pague 10 meses, ganhe 2). " : "/mês. ")
-      + "Pode ajustar o valor antes de salvar.";
+      + "Episódios guardados no completo: "
+      + formatarNumeroLimite(faixa.podcastEpisodios)
+      + " (link/YouTube ilimitado). Pode ajustar o valor antes de salvar.";
   }
 }
 /* Valor sugerido pela faixa e período; editável. Fora da tabela
@@ -6770,6 +7090,8 @@ function atualizarValorPlanoDono() {
 function limparFormDono() {
   donoMarcandoPagoId = null;
   donoGratisOriginal = null;
+  donoPodcastExcecaoOriginal = null;
+  donoPodcastEditada = false;
   $("form-dono-igreja").reset();
   preencherLimitesGratisFormDono(LIMITES_GRATIS);
   $("dono-igreja-id").value = "";
@@ -6790,6 +7112,11 @@ function preencherFormDono(igreja, marcandoPago) {
   donoMarcandoPagoId = marcandoPago ? igreja.id : null;
   donoGratisOriginal = !marcandoPago && igreja.planoGratis
     ? { limites: limitesGratis(igreja) } : null;
+  donoPodcastExcecaoOriginal = excecaoPodcastGuardado(igreja)
+    || (igreja.planoGratis
+      && limitesGratis(igreja).podcastEpisodios > LIMITES_GRATIS.podcastEpisodios
+      ? limitesGratis(igreja).podcastEpisodios : null);
+  donoPodcastEditada = false;
   $("dono-igreja-id").value = igreja.id;
   $("dono-igreja-nome").value = igreja.nome;
   $("dono-igreja-plano-tipo").value = igreja.planoGratis && !marcandoPago
@@ -6951,6 +7278,10 @@ $("dono-igreja-plano-tipo").addEventListener("change", () => {
   atualizarValorPlanoDono();
 });
 $("dono-igreja-usuarios").addEventListener("input", atualizarValorPlanoDono);
+$("dono-podcast-excecao").addEventListener("input", () => {
+  donoPodcastEditada = true;
+  atualizarBlocoPodcastDono();
+});
 $("dono-igreja-plano").addEventListener("change", atualizarValorPlanoDono);
 ["dono-igreja-plano", "dono-igreja-pagamento"].forEach(id =>
   $(id).addEventListener("change", () => {
@@ -7007,6 +7338,7 @@ $("form-dono-igreja").addEventListener("submit", ev => {
   const emGratis = (donoGratisAtivo
     || $("dono-igreja-plano-tipo").value === "gratis") && !donoMarcandoPagoId;
   const limitesForm = limitesGratisFormDono();
+  const excecaoPodcastForm = Number($("dono-podcast-excecao").value);
   const planoTipo = emGratis ? "completo"
     : ($("dono-igreja-plano-tipo").value === "completo" ? "completo" : null);
   const plano = emGratis ? null
@@ -7022,6 +7354,11 @@ $("form-dono-igreja").addEventListener("submit", ev => {
   if (emGratis && Object.values(limitesForm).some(v =>
       !Number.isInteger(v) || v < 1 || v > 100000)) {
     return erro("Confira os limites do Plano Grátis: todos precisam ser números inteiros a partir de 1.");
+  }
+  if (!emGratis && planoTipo
+      && (!Number.isInteger(excecaoPodcastForm)
+        || excecaoPodcastForm < 1 || excecaoPodcastForm > 1000000)) {
+    return erro("Confira os episódios guardados: número inteiro a partir de 1.");
   }
   if (valor != null && (isNaN(valor) || valor < 0)) return erro("Informe um valor válido do plano.");
   if (!emGratis && planoTipo && !usuarios) {
@@ -7041,7 +7378,8 @@ $("form-dono-igreja").addEventListener("submit", ev => {
   if (igreja) {
     igreja.nome = nome;
     if (donoMarcandoPagoId) {
-      marcarPago(igreja, { planoTipo, plano, usuarios, valor, pagamentoEm, vencimento }, hojeISO());
+      marcarPago(igreja, { planoTipo, plano, usuarios, valor, pagamentoEm,
+        vencimento, excecaoPodcast: excecaoPodcastForm }, hojeISO());
     } else if (emGratis) {
       iniciarGratis(igreja, limitesForm);
     } else {
@@ -7049,6 +7387,10 @@ $("form-dono-igreja").addEventListener("submit", ev => {
       igreja.planoUsuarios = usuarios; igreja.planoValor = valor;
       igreja.planoPagamentoEm = pagamentoEm; igreja.planoAte = vencimento;
       igreja.planoGratis = false; igreja.planoGratisLimites = null;
+      if (planoTipo) {
+        igreja.planoLimitesExcecao = normalizarExcecaoPodcast(
+          excecaoPodcastForm, basePodcastFormDono());
+      }
       igreja.planoTeste = false; igreja.planoTesteInicio = null;
       igreja.planoTesteDias = null; igreja.planoTesteAreas = [];
     }
@@ -7091,6 +7433,10 @@ $("form-dono-igreja").addEventListener("submit", ev => {
     planoBloqueado: false, aviso: "Graça e Paz! Seja bem-vindo à nossa igreja.",
     cultos: [{ nome: "Culto da Família", diaSemana: 0, hora: "19:00", unidade: "Sede", endereco: "" }] });
   if (emGratis) iniciarGratis(igreja, limitesForm);
+  else if (planoTipo) {
+    igreja.planoLimitesExcecao = normalizarExcecaoPodcast(
+      excecaoPodcastForm, basePodcastFormDono());
+  }
   estado.igrejas.push(igreja);
   if (respEmail) {
     const responsavel = { id: uid(), igrejaId: igreja.id, nome: respNome,
