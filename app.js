@@ -20,13 +20,12 @@ function pode(papel, acao) {
 }
 /* Planos da igreja (Junio, 30/12/2026): o plano é da igreja, não
    por pessoa. Só dois planos: Grátis completo até 30 usuários, com
-   limites de uso, e Plano completo mensal por faixa de usuários com
-   acesso (31-70, 71-110, 111-260, 261-510, 511-1010, 1011-2510,
-   2511-5010; acima de 5010, orçamento sem compromisso com valor
-   manual), com Suporte, Pastoral e Membro e sem os limites do
-   grátis. Sem plano simples e sem período anual: igreja antiga
-   gravada como simples ou anual conta como completo mensal, sem
-   perder acesso nem vencimento já pago. Igreja vencida ou
+   limites de uso, e Plano completo mensal ou anual por faixa de
+   usuários com acesso (31-70, 71-110, 111-260, 261-510, 511-1010,
+   1011-2510, 2511-5010), com Suporte, Pastoral e Membro e sem os
+   limites do grátis. Anual equivale a pagar 10 meses e ganhar 2.
+   Sem plano simples: igreja antiga gravada como simples conta como
+   completo, sem perder acesso nem vencimento já pago. Igreja vencida ou
    bloqueada por Desenvolvedor: Angel, K. não entra em nenhuma
    área, sem afetar as outras igrejas. Valores só no portal e no
    desenvolvedor; na entrada e na Pastoral, só as faixas. */
@@ -42,7 +41,7 @@ const FAIXAS_PLANO_COMPLETO = [
 const PLANOS = {
   gratis: { rotulo: "Plano Grátis",
     areas: ["financeiro", "administrativo", "membro"],
-    valores: { mensal: 0 } },
+    valores: { mensal: 0, anual: 0 } },
   completo: { rotulo: "Plano completo",
     areas: ["financeiro", "administrativo", "membro"],
     faixas: FAIXAS_PLANO_COMPLETO }
@@ -51,17 +50,18 @@ function faixaPlanoCompleto(usuarios) {
   const total = Number(usuarios);
   if (!Number.isInteger(total) || total < 31) return null;
   if (total > 5010) return { minimo: 5011, maximo: null,
-    rotulo: "acima de 5010", valor: null, orcamento: true };
+    rotulo: "valor manual", valor: null, orcamento: true };
   return FAIXAS_PLANO_COMPLETO.find(faixa =>
     total >= faixa.minimo && total <= faixa.maximo) || null;
 }
-function valorSugeridoCompleto(usuarios) {
+function valorSugeridoCompleto(usuarios, periodo) {
   const faixa = faixaPlanoCompleto(usuarios);
-  return faixa ? faixa.valor : null;
+  if (!faixa || faixa.valor == null) return null;
+  return periodo === "anual" ? faixa.valor * 10 : faixa.valor;
 }
 function rotuloFaixaPlano(igreja) {
   const faixa = faixaPlanoCompleto(igreja && igreja.planoUsuarios);
-  return faixa ? faixa.rotulo + " usuários" : "";
+  return faixa && !faixa.orcamento ? faixa.rotulo + " usuários" : "";
 }
 /* Limites do Plano Grátis (Junio, 30/12/2026): justos para a igreja
    pequena usar de verdade e claros para crescer ao Plano completo.
@@ -99,11 +99,11 @@ function tipoPlano(igreja) {
   return igreja && igreja.plano ? "completo" : null;
 }
 /* Valor sugerido: grátis é zero; completo sai da faixa de usuários
-   com acesso (acima de 5010 é orçamento com valor manual). */
-function valorPlano(tipo, usuarios) {
+   com acesso, mensal ou anual (pague 10 meses, ganhe 2). */
+function valorPlano(tipo, usuarios, periodo) {
   if (tipo === "gratis") return 0;
   if (tipo === "completo" || tipo === "simples") {
-    return valorSugeridoCompleto(usuarios);
+    return valorSugeridoCompleto(usuarios, periodo);
   }
   return null;
 }
@@ -136,10 +136,8 @@ function rotuloPlano(igreja) {
   }
   const tipo = tipoPlano(igreja);
   if (!tipo || !igreja.plano) return "Sem plano cadastrado";
-  /* Período é só mensal; registro antigo anual aparece como mensal,
-     mantendo o vencimento já pago. */
   const faixa = rotuloFaixaPlano(igreja);
-  return PLANOS[tipo].rotulo + " mensal"
+  return PLANOS[tipo].rotulo + " " + (igreja.plano === "anual" ? "anual" : "mensal")
     + (faixa ? " · faixa de " + faixa : "");
 }
 
@@ -802,13 +800,16 @@ function motivoBloqueio(usuario, igreja, hoje, area) {
   }
   return null;
 }
-/* Vencimento a partir do pagamento: período só mensal, soma 1 mês
-   sem passar do último dia do mês (31/01 vence 28/02). */
+/* Vencimento a partir do pagamento: mensal soma 1 mês e anual soma
+   1 ano, sem passar do último dia do mês (31/01 vence 28/02;
+   29/02 em ano bissexto vence 28/02 no ano seguinte). */
 function vencimentoDoPlano(plano, pagamentoISO) {
   const [ano, mes, dia] = String(pagamentoISO || "").split("-").map(Number);
-  if (!ano || !mes || !dia || plano !== "mensal") return "";
-  const anoAlvo = ano + Math.floor(mes / 12);
-  const mesAlvo = (mes % 12) + 1;
+  if (!ano || !mes || !dia || !["mensal", "anual"].includes(plano)) return "";
+  const meses = plano === "anual" ? 12 : 1;
+  const totalMeses = (mes - 1) + meses;
+  const anoAlvo = ano + Math.floor(totalMeses / 12);
+  const mesAlvo = (totalMeses % 12) + 1;
   const ultimoDia = new Date(Date.UTC(anoAlvo, mesAlvo, 0)).getUTCDate();
   return anoAlvo + "-" + String(mesAlvo).padStart(2, "0") + "-"
     + String(Math.min(dia, ultimoDia)).padStart(2, "0");
@@ -816,18 +817,18 @@ function vencimentoDoPlano(plano, pagamentoISO) {
 /* Desenvolvedor: Angel, K. informa que a igreja pagou: registra plano, valor, pagamento e
    vencimento, e libera o acesso (tira o bloqueio manual). */
 function marcarPago(igreja, dados, hoje) {
-  /* Pago é sempre Plano completo mensal, na faixa de usuários com
-     acesso informada; valor sugerido da faixa, editável pelo dono
-     (acima de 5010, valor manual do orçamento). */
+  /* Pago é sempre Plano completo mensal ou anual, na faixa de
+     usuários com acesso informada; valor sugerido da faixa,
+     editável pelo dono. Anual: pague 10 meses, ganhe 2. */
   igreja.planoTipo = "completo";
-  igreja.plano = "mensal";
+  igreja.plano = dados.plano === "anual" ? "anual" : "mensal";
   const usuarios = Number(dados.usuarios);
   igreja.planoUsuarios = Number.isInteger(usuarios) && usuarios > 0
     ? usuarios : (igreja.planoUsuarios || null);
   igreja.planoValor = dados.valor == null || dados.valor === "" ? null : Number(dados.valor);
   igreja.planoPagamentoEm = dados.pagamentoEm || null;
   igreja.planoAte = dados.vencimento
-    || vencimentoDoPlano("mensal", dados.pagamentoEm) || null;
+    || vencimentoDoPlano(igreja.plano, dados.pagamentoEm) || null;
   igreja.planoBloqueado = false;
   /* Marcar pago sai do grátis e remove os limites de uso. */
   igreja.planoGratis = false;
@@ -1792,11 +1793,10 @@ function fotoExemplo(unidade, cor1, cor2) {
 function padroesIgreja(igreja) {
   if (igreja.planoTipo === undefined) igreja.planoTipo = tipoPlano(igreja);
   /* Migração local da nova precificação (30/12/2026): igreja antiga
-     gravada como simples vira completo nas três áreas e período
-     antigo anual vira mensal, sem perder acesso, valor nem o
-     vencimento já pago. */
+     gravada como simples vira completo nas três áreas, sem perder
+     acesso, valor, período nem o vencimento já pago. */
   if (igreja.planoTipo === "simples") igreja.planoTipo = "completo";
-  if (igreja.plano === "anual") igreja.plano = "mensal";
+  if (igreja.plano && !["mensal", "anual"].includes(igreja.plano)) igreja.plano = "mensal";
   const usuariosPlano = Number(igreja.planoUsuarios);
   igreja.planoUsuarios = Number.isInteger(usuariosPlano) && usuariosPlano > 0
     ? usuariosPlano : null;
@@ -3865,7 +3865,7 @@ function desenharAcesso() {
           + resumoUsoGratis(igreja, estado, hojeISO())
           + ". Mural, avisos, cultos, orações, devocional e podcast por "
           + "link sem limite. Ao crescer além dos limites, fale com o "
-          + "desenvolvedor sobre o Plano completo mensal, por faixa de "
+          + "desenvolvedor sobre o Plano completo mensal ou anual (pague 10 meses, ganhe 2), por faixa de "
           + "usuários com acesso."
         : "Suporte, Pastoral e Membro liberados, sem os limites do grátis.");
   $("igreja-nome").value = igreja.nome;
@@ -6532,7 +6532,7 @@ function detalheGratisDono(igreja, hoje) {
   return rotuloPlano(igreja)
     + " (Suporte, Pastoral e Membro) · uso: "
     + resumoUsoGratis(igreja, estado, hoje)
-    + " · converter em Marcar pago para o Plano completo mensal";
+    + " · converter em Marcar pago para o Plano completo mensal ou anual";
 }
 function desenharContatosDono() {
   const contatos = (Array.isArray(estado.contatosDesenvolvedor)
@@ -6740,27 +6740,29 @@ function atualizarNotaFaixaDono() {
     nota.textContent = "Até 30 usuários cabe no Plano Grátis. No Plano "
       + "completo, a primeira faixa é 31 a 70 usuários: R$ 50,00/mês.";
   } else if (faixa.orcamento) {
-    nota.textContent = "Acima de 5010 usuários: solicite orçamento sem "
-      + "compromisso e informe o valor manual no campo Valor.";
+    nota.textContent = "Informe o valor manual no campo Valor.";
   } else {
+    const periodo = $("dono-igreja-plano").value === "anual" ? "anual" : "mensal";
     nota.textContent = "Faixa de " + faixa.rotulo + " usuários com acesso: "
-      + "valor sugerido " + fmt(faixa.valor) + "/mês. "
+      + "valor sugerido " + fmt(valorSugeridoCompleto(usuarios, periodo))
+      + (periodo === "anual" ? "/ano (pague 10 meses, ganhe 2). " : "/mês. ")
       + "Pode ajustar o valor antes de salvar.";
   }
 }
-/* Valor sugerido pela faixa de usuários; editável. Acima de 5010
-   não há valor de tabela: o campo limpa para o valor manual. */
+/* Valor sugerido pela faixa e período; editável. Fora da tabela
+   pública, o campo limpa para o valor manual do desenvolvedor. */
 function atualizarValorPlanoDono() {
   if (!donoGratisAtivo
       && $("dono-igreja-plano-tipo").value === "completo") {
     const usuarios = usuariosFormDono();
     const faixa = faixaPlanoCompleto(usuarios);
+    const periodo = $("dono-igreja-plano").value === "anual" ? "anual" : "mensal";
     if (faixa && faixa.valor != null) {
-      $("dono-igreja-valor").value = faixa.valor;
+      $("dono-igreja-valor").value = valorSugeridoCompleto(usuarios, periodo);
     } else if (faixa && faixa.orcamento) {
       $("dono-igreja-valor").value = "";
     } else if (usuarios && usuarios <= 30) {
-      $("dono-igreja-valor").value = 50;
+      $("dono-igreja-valor").value = periodo === "anual" ? 500 : 50;
     }
   }
   atualizarNotaFaixaDono();
@@ -6798,7 +6800,7 @@ function preencherFormDono(igreja, marcandoPago) {
   }
   document.querySelector(
     '#dono-igreja-plano-tipo option[value="gratis"]').disabled = !!marcandoPago;
-  $("dono-igreja-plano").value = "mensal";
+  $("dono-igreja-plano").value = igreja.plano === "anual" ? "anual" : "mensal";
   $("dono-igreja-usuarios").value = igreja.planoUsuarios
     || contarUsuariosComAcesso(estado.usuarios, igreja.id) || 31;
   if (marcandoPago) atualizarValorPlanoDono();
@@ -7007,7 +7009,8 @@ $("form-dono-igreja").addEventListener("submit", ev => {
   const limitesForm = limitesGratisFormDono();
   const planoTipo = emGratis ? "completo"
     : ($("dono-igreja-plano-tipo").value === "completo" ? "completo" : null);
-  const plano = emGratis ? null : (planoTipo ? "mensal" : null);
+  const plano = emGratis ? null
+    : (planoTipo ? ($("dono-igreja-plano").value === "anual" ? "anual" : "mensal") : null);
   const usuarios = emGratis || !planoTipo ? null : usuariosFormDono();
   const valorTexto = $("dono-igreja-valor").value;
   const valor = emGratis ? null
@@ -7025,7 +7028,7 @@ $("form-dono-igreja").addEventListener("submit", ev => {
     return erro("Informe quantos usuários com acesso a igreja tem, para a faixa do Plano completo.");
   }
   if (usuarios && usuarios > 5010 && !(valor > 0)) {
-    return erro("Acima de 5010 usuários é orçamento sem compromisso: informe o valor manual.");
+    return erro("Informe o valor manual do plano.");
   }
   if (donoMarcandoPagoId) {
     if (!planoTipo) return erro("Escolha o Plano completo para marcar o pagamento.");
