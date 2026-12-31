@@ -559,15 +559,47 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <!-- RELATÓRIO -->
     <section id="tela-relatorio" class="tela" hidden>
       <div class="linha-titulo">
-        <h2>Relatório do mês</h2>
-        <label class="mes">Mês <input id="relatorio-mes" type="month"></label>
+        <h2>Relatório por período</h2>
       </div>
+      <div class="filtros relatorio-filtros">
+        <label>Período
+          <select id="relatorio-periodo" aria-label="Período do relatório">
+            <option value="hoje">Hoje</option>
+            <option value="esta-semana">Esta semana</option>
+            <option value="este-mes" selected>Este mês</option>
+            <option value="mes-passado">Mês passado</option>
+            <option value="ultimos-30-dias">Últimos 30 dias</option>
+            <option value="este-ano">Este ano</option>
+            <option value="personalizado">Período personalizado</option>
+          </select>
+        </label>
+        <label id="relatorio-inicio-campo" hidden>Data inicial
+          <input id="relatorio-inicio" type="date">
+        </label>
+        <label id="relatorio-fim-campo" hidden>Data final
+          <input id="relatorio-fim" type="date">
+        </label>
+        <label>Tipo
+          <select id="relatorio-tipo" aria-label="Tipo do relatório">
+            <option value="">Entradas e saídas</option>
+            <option value="entrada">Só entradas</option>
+            <option value="saida">Só saídas</option>
+          </select>
+        </label>
+        <label>Unidade
+          <select id="relatorio-unidade" aria-label="Unidade do relatório"><option value="">Todas as unidades</option></select>
+        </label>
+        <label>Categoria
+          <select id="relatorio-categoria" aria-label="Categoria do relatório"><option value="">Todas as categorias</option></select>
+        </label>
+      </div>
+      <p id="relatorio-resumo-filtro" class="nota" role="status"></p>
       <div id="relatorio-conteudo"></div>
       <div class="acoes">
         <button id="botao-pdf" class="botao principal" type="button">Exportar PDF</button>
         <button id="botao-csv" class="botao dourado" type="button">Exportar planilha (CSV)</button>
       </div>
-      <p class="nota">O PDF abre a janela de imprimir ou salvar. A planilha abre no Excel, Google Planilhas ou similar, com todos os lançamentos do mês.</p>
+      <p class="nota">O PDF abre a janela de imprimir ou salvar. A planilha abre no Excel, Google Planilhas ou similar. Os dois respeitam período, unidade, tipo e categoria escolhidos.</p>
     </section>
 
     <!-- ACESSO -->

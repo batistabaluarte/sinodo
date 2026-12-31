@@ -1162,14 +1162,76 @@ function escaparCSV(texto) {
   const t = String(texto == null ? "" : texto);
   return /[";\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
 }
-function gerarCSV(lancamentos, mes) {
+function gerarCSVLista(lancamentos) {
   const linhas = [["Data", "Tipo", "Categoria", "Valor", "Unidade", "Forma", "Nome", "Observação", "Exemplo"]];
-  doMes(lancamentos, mes).slice().sort((a, b) => a.data.localeCompare(b.data)).forEach(l => {
+  (lancamentos || []).slice().sort((a, b) => a.data.localeCompare(b.data)).forEach(l => {
     linhas.push([l.data.split("-").reverse().join("/"), l.tipo === "entrada" ? "Entrada" : "Saída",
       l.categoria, (Number(l.valor) || 0).toFixed(2).replace(".", ","), l.unidade, l.forma,
       l.nome || "", l.obs || "", l.exemplo ? "EXEMPLO" : ""]);
   });
   return "\ufeff" + linhas.map(l => l.map(escaparCSV).join(";")).join("\r\n");
+}
+function gerarCSV(lancamentos, mes) {
+  return gerarCSVLista(doMes(lancamentos, mes));
+}
+/* Relatório do Suporte por período (Junio, 31/12/2026): atalhos como
+   no aplicativo da Baluarte, período personalizado e filtros de
+   unidade, tipo e categoria. Totais, lista, PDF e CSV usam a mesma
+   lista filtrada. */
+function periodoRelatorio(opcao, hoje, inicio, fim) {
+  const ref = /^\d{4}-\d{2}-\d{2}$/.test(String(hoje || ""))
+    ? hoje : new Date().toISOString().slice(0, 10);
+  const [ano, mes, dia] = ref.split("-").map(Number);
+  const iso = (a, m, d) => a + "-" + String(m).padStart(2, "0")
+    + "-" + String(d).padStart(2, "0");
+  const ultimoDia = (a, m) => new Date(Date.UTC(a, m, 0)).getUTCDate();
+  if (opcao === "hoje") return { inicio: ref, fim: ref };
+  if (opcao === "esta-semana") {
+    const diaSemana = new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay();
+    const segunda = somarDiasISO(ref, -((diaSemana + 6) % 7));
+    return { inicio: segunda, fim: somarDiasISO(segunda, 6) };
+  }
+  if (opcao === "mes-passado") {
+    const anterior = new Date(Date.UTC(ano, mes - 2, 1));
+    const a = anterior.getUTCFullYear(), m = anterior.getUTCMonth() + 1;
+    return { inicio: iso(a, m, 1), fim: iso(a, m, ultimoDia(a, m)) };
+  }
+  if (opcao === "ultimos-30-dias") {
+    return { inicio: somarDiasISO(ref, -29), fim: ref };
+  }
+  if (opcao === "este-ano") return { inicio: iso(ano, 1, 1), fim: iso(ano, 12, 31) };
+  if (opcao === "personalizado") {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(inicio || ""))
+        || !/^\d{4}-\d{2}-\d{2}$/.test(String(fim || ""))
+        || inicio > fim) return null;
+    return { inicio, fim };
+  }
+  return { inicio: iso(ano, mes, 1), fim: iso(ano, mes, ultimoDia(ano, mes)) };
+}
+function filtrarLancamentosRelatorio(lancamentos, filtros) {
+  const f = filtros || {};
+  if (!f.inicio || !f.fim || f.inicio > f.fim) return [];
+  return (lancamentos || []).filter(l =>
+    l.data >= f.inicio && l.data <= f.fim
+    && (!f.tipo || l.tipo === f.tipo)
+    && (!f.unidade || l.unidade === f.unidade)
+    && (!f.categoria || l.categoria === f.categoria));
+}
+function porCategoriaPeriodo(lancamentos, tipo) {
+  const mapa = {};
+  (lancamentos || []).filter(l => l.tipo === tipo)
+    .forEach(l => { mapa[l.categoria] = (mapa[l.categoria] || 0) + (Number(l.valor) || 0); });
+  return Object.entries(mapa).map(([categoria, valor]) => ({ categoria, valor }))
+    .sort((a, b) => b.valor - a.valor);
+}
+function porUnidadePeriodo(lancamentos, unidades) {
+  const nomes = [...new Set([...(unidades || []),
+    ...(lancamentos || []).map(l => l.unidade)])];
+  return nomes.map(unidade => {
+    const lista = (lancamentos || []).filter(l => l.unidade === unidade);
+    const entradas = somar(lista, "entrada"), saidas = somar(lista, "saida");
+    return { unidade, entradas, saidas, saldo: entradas - saidas };
+  });
 }
 /* Podcast: episódios publicados, um em destaque como episódio da semana. */
 function ordenarEpisodios(episodios) {
@@ -1944,7 +2006,9 @@ if (typeof module !== "undefined" && module.exports) {
     recusarSolicitacaoTeste, normalizarContatoDesenvolvedor,
     vencimentoDoPlano, marcarPago, bloquearIgreja, liberarIgreja,
     mesDe, doMes, somar, resumoMes, porCategoria, porUnidade,
-    ultimosMeses, fmt, escaparCSV, gerarCSV, CATEGORIAS_ENTRADA, CATEGORIAS_SAIDA,
+    ultimosMeses, fmt, escaparCSV, gerarCSV, gerarCSVLista,
+    periodoRelatorio, filtrarLancamentosRelatorio,
+    porCategoriaPeriodo, porUnidadePeriodo, CATEGORIAS_ENTRADA, CATEGORIAS_SAIDA,
     fazAniversario, aniversariantesDoDia, aniversariantesDoMes, proximoEncontro,
     DIAS_SEMANA_CULTOS, normalizarHoraCulto, analisarLinhaHorario,
     unificarHorariosIgreja, ordenarCultos, textoHorariosCultos,
@@ -3362,7 +3426,7 @@ function entrarComo(usuario, area) {
     : areaInicialUsuario(usuario, liberadas);
   salvar();
   $("tela-acesso").hidden = true; $("tela-dono").hidden = true; $("app").hidden = false;
-  ["painel-mes", "lista-mes", "relatorio-mes"].forEach(id => { if (!$(id).value) $(id).value = mesAtual(); });
+  ["painel-mes", "lista-mes"].forEach(id => { if (!$(id).value) $(id).value = mesAtual(); });
   trocarTela(areaDoTipo(areaAtual(), usuario)[0] || "painel"); atualizarTudo();
   recado("Graça e Paz, " + usuario.nome.split(" ")[0] + "!");
 }
@@ -3886,7 +3950,7 @@ function desenharPainel() {
   }).join("");
 }
 $("painel-mes").addEventListener("change", () => {
-  $("lista-mes").value = $("painel-mes").value; $("relatorio-mes").value = $("painel-mes").value;
+  $("lista-mes").value = $("painel-mes").value;
   atualizarTudo();
 });
 
@@ -4032,13 +4096,13 @@ $("form-lancamento").addEventListener("submit", ev => {
     recado(dados.tipo === "entrada" ? "Entrada lançada. Deus abençoe!" : "Saída lançada.");
   }
   const mes = mesDe(dados.data);
-  ["painel-mes", "lista-mes", "relatorio-mes"].forEach(campo => { $(campo).value = mes; });
+  ["painel-mes", "lista-mes"].forEach(campo => { $(campo).value = mes; });
   salvar(); fecharFormulario(); atualizarTudo();
 });
 
 /* ---------- relatório ---------- */
 function tabelaCategorias(titulo, itens, total) {
-  if (!itens.length) return `<div class="bloco"><h3>${titulo}</h3><p class="nota">Nada lançado neste mês.</p></div>`;
+  if (!itens.length) return `<div class="bloco"><h3>${titulo}</h3><p class="nota">Nada lançado neste período com esses filtros.</p></div>`;
   return `<div class="bloco"><h3>${titulo}</h3><div class="tabela-rolavel">
     <table class="relatorio-tabela"><tbody>
     ${itens.map(i => `<tr><td>${esc(i.categoria)}</td><td>${fmt(i.valor)}</td>
@@ -4046,50 +4110,130 @@ function tabelaCategorias(titulo, itens, total) {
     <tr class="total-linha"><td>Total</td><td>${fmt(total)}</td><td>100%</td></tr>
     </tbody></table></div></div>`;
 }
+function preencherFiltrosRelatorio() {
+  const igreja = igrejaAtual(); if (!igreja) return;
+  const unidadeAtual = $("relatorio-unidade").value;
+  const categoriaAtual = $("relatorio-categoria").value;
+  $("relatorio-unidade").innerHTML = '<option value="">Todas as unidades</option>'
+    + igreja.unidades.map(u => `<option>${esc(u)}</option>`).join("");
+  $("relatorio-categoria").innerHTML = '<option value="">Todas as categorias</option>'
+    + [...CATEGORIAS_ENTRADA, ...CATEGORIAS_SAIDA]
+      .filter((c, i, a) => a.indexOf(c) === i)
+      .map(c => `<option>${esc(c)}</option>`).join("");
+  $("relatorio-unidade").value = unidadeAtual;
+  $("relatorio-categoria").value = categoriaAtual;
+  if (!$("relatorio-inicio").value) $("relatorio-inicio").value = hojeISO().slice(0, 8) + "01";
+  if (!$("relatorio-fim").value) $("relatorio-fim").value = hojeISO();
+}
+function filtrosRelatorioAtual() {
+  const opcao = $("relatorio-periodo").value || "este-mes";
+  const periodo = periodoRelatorio(opcao, hojeISO(),
+    $("relatorio-inicio").value, $("relatorio-fim").value);
+  return { opcao, periodo, tipo: $("relatorio-tipo").value,
+    unidade: $("relatorio-unidade").value,
+    categoria: $("relatorio-categoria").value };
+}
+function rotuloRelatorio(filtros) {
+  if (!filtros.periodo) return "período inválido";
+  const nomes = { hoje: "Hoje", "esta-semana": "Esta semana",
+    "este-mes": "Este mês", "mes-passado": "Mês passado",
+    "ultimos-30-dias": "Últimos 30 dias", "este-ano": "Este ano",
+    personalizado: "Período personalizado" };
+  let rotulo = (nomes[filtros.opcao] || "Período") + " · "
+    + dataBR(filtros.periodo.inicio) + " a " + dataBR(filtros.periodo.fim);
+  if (filtros.unidade) rotulo += " · " + filtros.unidade;
+  if (filtros.tipo) rotulo += " · " + (filtros.tipo === "entrada" ? "só entradas" : "só saídas");
+  if (filtros.categoria) rotulo += " · " + filtros.categoria;
+  return rotulo;
+}
+function listaRelatorioAtual() {
+  const filtros = filtrosRelatorioAtual();
+  if (!filtros.periodo) return { filtros, lista: [] };
+  return { filtros, lista: filtrarLancamentosRelatorio(
+    lancamentosDaIgreja(), { ...filtros.periodo, tipo: filtros.tipo,
+      unidade: filtros.unidade, categoria: filtros.categoria }) };
+}
 function desenharRelatorio() {
-  const mes = $("relatorio-mes").value || mesAtual();
-  const lista = lancamentosDaIgreja(), igreja = igrejaAtual();
-  const r = resumoMes(lista, mes);
+  preencherFiltrosRelatorio();
+  const igreja = igrejaAtual(); if (!igreja) return;
+  const personalizado = $("relatorio-periodo").value === "personalizado";
+  $("relatorio-inicio-campo").hidden = !personalizado;
+  $("relatorio-fim-campo").hidden = !personalizado;
+  const { filtros, lista } = listaRelatorioAtual();
+  if (!filtros.periodo) {
+    $("relatorio-resumo-filtro").textContent =
+      "Confira o período: a data inicial precisa ser igual ou anterior à data final.";
+    $("relatorio-conteudo").innerHTML =
+      '<div class="bloco"><p class="nota">Nenhum lançamento mostrado com período inválido.</p></div>';
+    return;
+  }
+  const entradas = somar(lista, "entrada"), saidas = somar(lista, "saida");
+  const acumulado = filtrarLancamentosRelatorio(lancamentosDaIgreja(),
+    { inicio: "0000-01-01", fim: filtros.periodo.fim, tipo: filtros.tipo,
+      unidade: filtros.unidade, categoria: filtros.categoria });
+  const saldoAcumulado = somar(acumulado, "entrada") - somar(acumulado, "saida");
+  const unidades = filtros.unidade ? [filtros.unidade] : igreja.unidades;
+  const ordenada = lista.slice().sort((a, b) =>
+    b.data.localeCompare(a.data) || b.valor - a.valor);
+  $("relatorio-resumo-filtro").textContent = rotuloRelatorio(filtros)
+    + " · " + lista.length + " lançamento(s).";
   $("relatorio-conteudo").innerHTML =
-    `<div class="bloco"><h3>${esc(igreja.nome)} — ${esc(nomeMes(mes))}</h3>
-     <p>Entradas <strong>${fmt(r.entradas)}</strong> · Saídas <strong>${fmt(r.saidas)}</strong> ·
-     Saldo do mês <strong>${fmt(r.saldo)}</strong><br>
-     <span class="nota">Saldo acumulado até o fim deste mês: ${fmt(r.saldoAcumulado)}</span></p></div>`
-    + tabelaCategorias("Entradas por categoria", porCategoria(lista, mes, "entrada"), r.entradas)
-    + tabelaCategorias("Saídas por categoria", porCategoria(lista, mes, "saida"), r.saidas)
+    `<div class="bloco"><h3>${esc(igreja.nome)} — ${esc(rotuloRelatorio(filtros))}</h3>
+     <p>Entradas <strong>${fmt(entradas)}</strong> · Saídas <strong>${fmt(saidas)}</strong> ·
+     Saldo do período <strong>${fmt(entradas - saidas)}</strong><br>
+     <span class="nota">Saldo acumulado até ${dataBR(filtros.periodo.fim)} com esses filtros: ${fmt(saldoAcumulado)}</span></p></div>`
+    + tabelaCategorias("Entradas por categoria", porCategoriaPeriodo(lista, "entrada"), entradas)
+    + tabelaCategorias("Saídas por categoria", porCategoriaPeriodo(lista, "saida"), saidas)
     + `<div class="bloco"><h3>Saldo por congregação ou unidade</h3><div class="tabela-rolavel"><table>
        <thead><tr><th>Unidade</th><th>Entradas</th><th>Saídas</th><th>Saldo</th></tr></thead><tbody>
-       ${porUnidade(lista, mes, igreja.unidades).map(u =>
+       ${porUnidadePeriodo(lista, unidades).map(u =>
          `<tr><td>${esc(u.unidade)}</td><td>${fmt(u.entradas)}</td><td>${fmt(u.saidas)}</td><td><strong>${fmt(u.saldo)}</strong></td></tr>`).join("")}
-       </tbody></table></div></div>`;
+       </tbody></table></div></div>`
+    + `<div class="bloco"><h3>Lançamentos do período</h3>`
+    + (ordenada.length ? `<div class="tabela-rolavel"><table class="relatorio-tabela">
+       <thead><tr><th>Data</th><th>Categoria</th><th>Unidade</th><th>Forma</th><th>Valor</th></tr></thead><tbody>
+       ${ordenada.map(l => `<tr><td>${dataBR(l.data)}</td>
+         <td>${esc(l.categoria)}${l.nome ? "<br>" + esc(l.nome) : ""}${l.obs ? "<br>" + esc(l.obs) : ""}</td>
+         <td>${esc(l.unidade)}</td><td>${esc(l.forma)}</td>
+         <td>${l.tipo === "entrada" ? "+" : "−"} ${fmt(l.valor)}</td></tr>`).join("")}
+       </tbody></table></div>`
+      : '<p class="nota">Nenhum lançamento neste período com esses filtros.</p>')
+    + `</div>`;
 }
-$("relatorio-mes").addEventListener("change", desenharRelatorio);
+["relatorio-periodo", "relatorio-inicio", "relatorio-fim", "relatorio-tipo",
+  "relatorio-unidade", "relatorio-categoria"].forEach(id =>
+  $(id).addEventListener("input", desenharRelatorio));
 $("botao-csv").addEventListener("click", () => {
-  const mes = $("relatorio-mes").value || mesAtual();
-  const blob = new Blob([gerarCSV(lancamentosDaIgreja(), mes)], { type: "text/csv;charset=utf-8" });
+  const { filtros, lista } = listaRelatorioAtual();
+  if (!filtros.periodo) { recado("Confira o período antes de exportar."); return; }
+  const blob = new Blob([gerarCSVLista(lista)], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = "sinodo-caixa-" + mes + ".csv"; a.click();
+  a.href = URL.createObjectURL(blob);
+  a.download = "sinodo-caixa-" + filtros.periodo.inicio + "-a-" + filtros.periodo.fim + ".csv";
+  a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-  recado("Planilha do mês gerada.");
+  recado("Planilha do período gerada.");
 });
 $("botao-pdf").addEventListener("click", () => {
-  const mes = $("relatorio-mes").value || mesAtual(), igreja = igrejaAtual();
+  desenharRelatorio();
+  const { filtros } = listaRelatorioAtual(), igreja = igrejaAtual();
+  if (!filtros.periodo) { recado("Confira o período antes de exportar."); return; }
+  const rotulo = rotuloRelatorio(filtros);
   const janela = window.open("", "_blank");
   if (!janela) { recado("O navegador bloqueou a janela do PDF. Libere e tente de novo."); return; }
   janela.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>SINODO — Relatório ${esc(nomeMes(mes))}</title>
+    <title>SINODO — Relatório ${esc(rotulo)}</title>
     <style>body{font-family:Georgia,serif;color:#1d2430;margin:40px}h1{color:#12294d;letter-spacing:.15em}
     h2{color:#12294d;border-bottom:2px solid #c9a227;padding-bottom:6px}
     table{width:100%;border-collapse:collapse;margin:10px 0 24px}
     td,th{padding:7px;border-bottom:1px solid #ddd;text-align:right}td:first-child,th:first-child{text-align:left}
     .total td{font-weight:bold;border-top:2px solid #c9a227}</style></head><body>
-    <h1>SINODO</h1><p><strong>${esc(igreja.nome)}</strong> · Relatório do caixa — ${esc(nomeMes(mes))}</p>
+    <h1>SINODO</h1><p><strong>${esc(igreja.nome)}</strong> · Relatório do caixa — ${esc(rotulo)}</p>
     ${$("relatorio-conteudo").innerHTML.replace(/class="bloco"/g, "").replace(/class="tabela-rolavel"/g, "")
       .replace(/class="relatorio-tabela"/g, "").replace(/class="total-linha"/g, 'class="total"').replace(/class="nota"/g, "")}
     <p>Gerado em ${dataBR(hojeISO())}.</p></body></html>`);
   janela.document.close(); janela.focus();
-  /* espera logo e marcas carregarem antes de imprimir */
   const aguardarImagens = () => {
     const imagens = janela.document.images ? [...janela.document.images] : [];
     if (imagens.every(img => img.complete)) { janela.print(); return; }
