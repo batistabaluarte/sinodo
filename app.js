@@ -7793,9 +7793,9 @@ $("form-dono-igreja").addEventListener("submit", ev => {
   });
 })();
 
-/* ---------- atualizar versão (Junio, 30/12/2026) ----------
-   Botão "Atualizar versão" na entrada e no topo do aplicativo, e
-   balão "Nova versão disponível" sempre que uma versão nova do
+/* ---------- atualizar versão (Junio, 30 e 31/12/2026) ----------
+   Sem botão fixo: só o balão "Nova versão disponível", sempre que
+   uma versão nova do
    service worker terminar de instalar e ficar aguardando.
    Atualizar agora ativa a versão nova, o service worker limpa os
    caches antigos e a página recarrega. Nada aqui apaga dados
@@ -7807,7 +7807,6 @@ const atualizacaoVersao = (() => {
   let recarregando = false;
   let dispensadoWorker = null;
   let aplicando = false;
-  const botoes = () => [...document.querySelectorAll("[data-atualizar-versao]")];
   const statusEls = () => [...document.querySelectorAll("[data-atualizar-status]")];
   function status(texto) {
     statusEls().forEach(el => { el.textContent = texto || ""; el.hidden = !texto; });
@@ -7825,7 +7824,7 @@ const atualizacaoVersao = (() => {
     if (!worker) return;
     aguardando = worker;
     /* Dispensado por enquanto não volta sozinho a cada verificação;
-       só reaparece se a pessoa tocar em Atualizar versão. */
+       reaparece ao reabrir o aplicativo ou quando sair outra versão. */
     if (forcar || worker !== dispensadoWorker) mostrarBalao();
   }
   function acompanharInstalacao(worker) {
@@ -7900,22 +7899,13 @@ const atualizacaoVersao = (() => {
     }
     return achou;
   }
-  botoes().forEach(botao => botao.addEventListener("click", async () => {
-    botoes().forEach(b => { b.disabled = true; });
-    try {
-      const achou = await verificar(true);
-      if (achou) mostrarBalao();
-    } finally {
-      botoes().forEach(b => { b.disabled = false; });
-    }
-  }));
   const agora = $("botao-atualizar-agora");
   if (agora) agora.addEventListener("click", aplicar);
   const depois = $("botao-atualizar-depois");
   if (depois) depois.addEventListener("click", () => {
     dispensadoWorker = aguardando;
     esconderBalao();
-    status("Tudo bem. O botão Atualizar versão continua na tela quando quiser.");
+    status("Tudo bem. O aviso volta quando você reabrir o aplicativo.");
   });
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.addEventListener("controllerchange", () => {

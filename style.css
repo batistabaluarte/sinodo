@@ -316,7 +316,7 @@ a.botao{display:inline-block}
 .balao-nova-versao p{margin:.45rem 0 .85rem;line-height:1.45}
 .balao-acoes{display:flex;gap:.6rem;flex-wrap:wrap}
 .balao-acoes .botao{flex:1;min-width:130px}
-@media print{.balao-nova-versao,[data-atualizar-versao]{display:none!important}}
+@media print{.balao-nova-versao{display:none!important}}
 
 /* Igreja de exemplo completa (Junio, 30/12/2026) */
 .faixa-demo{max-width:980px;margin:.8rem auto 0;padding:.75rem 1rem;
