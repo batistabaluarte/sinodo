@@ -5831,6 +5831,14 @@ let documentoLogoAberto = null;
 let documentoImagemAberta = null;
 let documentoMembrosAtualizadosEm = 0;
 let documentoMembrosAtualizando = null;
+/* Fonte principal dos nomes nos Documentos: RPC segura
+   sinodo_buscar_membros(p_igreja, p_termo), que devolve só
+   user_id/nome/tipo de quem é da mesma igreja. Fica em cache
+   separado para não mexer nas permissões de estado.usuarios;
+   fichas/acessos/comunidade continuam completando o autofill. */
+let documentoMembrosRpc = new Map();
+let documentoBuscaRpcSeq = 0;
+let documentoBuscaRpcTimer = null;
 function logoDocumentoAtual() {
   if (documentoLogoAberto !== null) return documentoLogoAberto;
   const igreja = igrejaAtual();
@@ -5983,15 +5991,81 @@ function desenharCamposDocumento(modelo) {
 function membrosParaDocumento() {
   const igreja = igrejaAtual();
   if (!igreja) return [];
-  const vistos = new Set();
-  return (estado.usuarios || []).filter(u => {
+  const porId = new Map();
+  (estado.usuarios || []).forEach(u => {
     if (!u || String(u.igrejaId) !== String(igreja.id)
-        || !String(u.nome || "").trim()) return false;
+        || !String(u.nome || "").trim()) return;
     const chave = String(u.id || semAcento(u.nome) + "|" + String(u.numeroRegistro || ""));
-    if (vistos.has(chave)) return false;
-    vistos.add(chave);
+    if (!porId.has(chave)) porId.set(chave, u);
+  });
+  /* RPC é a fonte principal do nome: entra quem ela achou mesmo se
+     acessos/fichas/comunidade não trouxeram a pessoa, e o nome dela
+     prevalece sem apagar ficha/registro já carregados. */
+  documentoMembrosRpc.forEach(membro => {
+    if (!membro || String(membro.igrejaId) !== String(igreja.id)
+        || !String(membro.nome || "").trim()) return;
+    const chave = String(membro.id);
+    const atual = porId.get(chave);
+    porId.set(chave, atual
+      ? { ...atual, nome: membro.nome, tipo: membro.tipo || atual.tipo }
+      : { ...membro, email: "", numeroRegistro: "", ficha: {} });
+  });
+  return [...porId.values()]
+    .sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+}
+async function buscarMembrosDocumentoRpc(termoBruto, opcoes) {
+  const igreja = igrejaAtual();
+  const termo = String(termoBruto == null ? "" : termoBruto).trim();
+  if (!igreja || !ehUuid(igreja.id) || !authReal || !authReal.access_token) {
+    return false;
+  }
+  const seq = ++documentoBuscaRpcSeq;
+  if (termo) statusMembrosDocumento("Buscando membros cadastrados...");
+  try {
+    const linhas = await rpcReal("sinodo_buscar_membros",
+      { p_igreja: igreja.id, p_termo: termo });
+    if (seq !== documentoBuscaRpcSeq) return false; /* resposta velha */
+    if (!Array.isArray(linhas)) throw new Error("resposta inválida");
+    linhas.forEach(linha => {
+      if (!linha) return;
+      const id = linha.user_id || linha.id;
+      if (!id || !String(linha.nome || "").trim()) return;
+      documentoMembrosRpc.set(String(id), { id: String(id),
+        igrejaId: igreja.id, nome: String(linha.nome).trim(),
+        tipo: linha.tipo || "membro" });
+    });
+    const campo = document.querySelector('[data-doc-campo="nome"]');
+    if (campo && document.activeElement === campo
+        && campo.value.trim() === termo) {
+      mostrarSugestoesNomeDocumento();
+    }
+    if (linhas.length) {
+      statusMembrosDocumento(membrosParaDocumento().length
+        + " membro(s) cadastrado(s) para buscar pelo nome.");
+    } else if (termo) {
+      statusMembrosDocumento("Nenhum membro cadastrado com esse nome. "
+        + "Você pode escrever o nome completo normalmente.");
+    } else if (!(opcoes && opcoes.silenciosoSeVazio)) {
+      statusMembrosDocumento("Nenhum membro cadastrado encontrado. "
+        + "Escreva o nome completo.");
+    }
     return true;
-  }).sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+  } catch (_) {
+    if (seq !== documentoBuscaRpcSeq) return false;
+    /* RPC fora do ar não trava o documento: cai para
+       acessos/fichas/comunidade e o nome livre continua valendo. */
+    atualizarMembrosDocumento(false);
+    if (termo && membrosParaDocumento().length <= 1) {
+      statusMembrosDocumento("Não consegui buscar os membros agora. "
+        + "Você pode escrever o nome completo normalmente.");
+    }
+    return false;
+  }
+}
+function agendarBuscaMembrosDocumentoRpc(termo) {
+  clearTimeout(documentoBuscaRpcTimer);
+  documentoBuscaRpcTimer = setTimeout(
+    () => buscarMembrosDocumentoRpc(termo), 120);
 }
 /* A busca dos documentos não pode depender só de quem já estava na
    memória do aparelho: ao abrir Documentos e ao focar/digitar o nome,
@@ -6184,16 +6258,10 @@ function preencherCampoDocumento(chave, valor) {
   const campo = document.querySelector('[data-doc-campo="' + chave + '"]');
   if (campo) campo.value = documentoValores[chave];
 }
-function escolherMembroDocumento(id) {
-  const membro = membrosParaDocumento().find(u => String(u.id) === String(id));
-  if (!membro) return;
+function valoresDoMembroDocumento(membro) {
   const ficha = membro.ficha || {};
   const igreja = igrejaAtual();
-  /* Ao selecionar, tudo que o formulário daquele documento pede e já
-     existe na ficha/acesso entra automaticamente. O que não estiver
-     cadastrado fica em branco e editável para preencher à mão; só o
-     número de registro continua travado (Junio, 31/12/2026). */
-  const valoresMembro = {
+  return {
     nome: membro.nome,
     numeroRegistro: membro.numeroRegistro || "",
     nascimento: ficha.nascimento || "",
@@ -6211,6 +6279,15 @@ function escolherMembroDocumento(id) {
     dataAdmissao: membro.cadastroEm || membro.criadoEm || "",
     igreja: igreja ? igreja.nome : ""
   };
+}
+function escolherMembroDocumento(id) {
+  const membro = membrosParaDocumento().find(u => String(u.id) === String(id));
+  if (!membro) return;
+  /* Ao selecionar, tudo que o formulário daquele documento pede e já
+     existe na ficha/acesso entra automaticamente. O que não estiver
+     cadastrado fica em branco e editável para preencher à mão; só o
+     número de registro continua travado (Junio, 31/12/2026). */
+  const valoresMembro = valoresDoMembroDocumento(membro);
   Object.keys(valoresMembro).forEach(chave => {
     if (chave === "igreja" && !valoresMembro[chave]) return;
     documentoValores[chave] = "";
@@ -6222,6 +6299,32 @@ function escolherMembroDocumento(id) {
   atualizarPreviaDocumento(false);
   const campo = document.querySelector('[data-doc-campo="nome"]');
   if (campo) campo.focus({ preventScroll: true });
+  /* Nome veio só da RPC (sem ficha/registro ainda): busca
+     acessos/fichas/comunidade e completa só os campos em branco,
+     sem apagar nada que a pessoa já digitou à mão. */
+  const semDetalhe = !membro.numeroRegistro && !membro.email
+    && !Object.values(membro.ficha || {}).some(v => String(v || "").trim());
+  if (semDetalhe) {
+    atualizarMembrosDocumento(true).then(() => {
+      const campoNome = document.querySelector('[data-doc-campo="nome"]');
+      if (!campoNome || campoNome.value !== membro.nome) return;
+      const completo = membrosParaDocumento()
+        .find(u => String(u.id) === String(id));
+      if (!completo) return;
+      Object.entries(valoresDoMembroDocumento(completo))
+        .forEach(([chave, valor]) => {
+          if (chave === "nome" || !valor) return;
+          const campoAtual = document.querySelector(
+            '[data-doc-campo="' + chave + '"]');
+          if (campoAtual && !campoAtual.value.trim()) {
+            preencherCampoDocumento(chave, valor);
+          } else if (!campoAtual && !String(documentoValores[chave] || "").trim()) {
+            documentoValores[chave] = String(valor).trim();
+          }
+        });
+      atualizarPreviaDocumento(false);
+    }).catch(() => {});
+  }
 }
 /* Documento de membro: ao digitar o nome de um membro cadastrado,
    o número de registro dele entra sozinho no campo travado, para
@@ -6305,6 +6408,8 @@ function desenharHistoricoDocumentos() {
 function desenharDocumentos() {
   if (!ehGerenciador()) return;
   atualizarMembrosDocumento(false);
+  buscarMembrosDocumentoRpc(documentoValores.nome || "",
+    { silenciosoSeVazio: true });
   const igreja = igrejaAtual();
   const select = $("documento-modelo");
   if (!select.options.length) {
@@ -6736,12 +6841,17 @@ $("documento-campos").addEventListener("input", () => atualizarPreviaDocumento(f
 $("documento-campos").addEventListener("change", () => atualizarPreviaDocumento(false));
 $("documento-campos").addEventListener("input", ev => {
   if (ev.target.matches('[data-doc-campo="nome"]')) {
+    /* Letra a letra na RPC segura (K acha Kauan, NAT filtra Natan);
+       acessos/fichas/comunidade só completam o autofill. */
+    agendarBuscaMembrosDocumentoRpc(ev.target.value);
     atualizarMembrosDocumento(false);
     mostrarSugestoesNomeDocumento();
   }
 });
 $("documento-campos").addEventListener("focusin", ev => {
   if (ev.target.matches('[data-doc-campo="nome"]')) {
+    buscarMembrosDocumentoRpc(ev.target.value,
+      { silenciosoSeVazio: true });
     atualizarMembrosDocumento(false);
     mostrarSugestoesNomeDocumento();
   }
