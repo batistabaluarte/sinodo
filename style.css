@@ -348,7 +348,7 @@ a.botao{display:inline-block}
 #app main{padding-bottom:6.5rem}
 .bloco,.cartao{border:1px solid rgba(227,221,207,.7)}
 .inicio-igreja{display:flex;gap:1rem;align-items:center;background:linear-gradient(135deg,var(--azul),var(--azul2));color:#fff;border-radius:22px;padding:1.1rem 1.2rem;margin:.4rem 0 1rem;box-shadow:0 12px 30px rgba(18,41,77,.28)}
-.inicio-igreja img{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:18px;padding:.35rem;flex:none}
+.inicio-igreja img{width:84px;height:84px;object-fit:cover;object-position:center;background:transparent;border:1px solid rgba(231,207,159,.65);border-radius:18px;padding:0;flex:none;box-shadow:0 8px 22px rgba(0,0,0,.24)}
 .inicio-igreja>span{width:72px;height:72px;flex:none;display:grid;place-items:center;font-family:Georgia,serif;font-size:2rem;font-weight:700;color:var(--dourado-claro);border:2px solid var(--dourado);border-radius:50%}
 .inicio-igreja strong{color:var(--dourado-claro);letter-spacing:.03em}
 .inicio-igreja h2{color:#fff;margin:.15rem 0 0;font-size:1.45rem}
@@ -394,7 +394,7 @@ a.botao{display:inline-block}
 @media(max-width:640px){.topo{padding:.6rem .7rem}.topo-usuario .botao{padding:.45rem .6rem;font-size:.82rem;white-space:nowrap}.topo-marca span{max-width:34vw}}
 
 /* Personalização por igreja: logo, foto da congregação e cores prontas */
-.topo-igreja-logo{width:42px;height:42px;object-fit:contain;background:#fff;border-radius:10px;padding:2px}
+.topo-igreja-logo{width:46px;height:46px;object-fit:cover;object-position:center;background:transparent;border:1px solid rgba(231,207,159,.65);border-radius:12px;padding:0;box-shadow:0 4px 14px rgba(0,0,0,.22)}
 .igreja-logo-previa{max-width:180px;max-height:120px;object-fit:contain;display:block;margin:.5rem 0}
 .unidade-foto-previa{width:100%;max-height:220px;object-fit:cover;border-radius:14px;margin:.5rem 0}
 .temas-igreja{display:grid;gap:.55rem;border:1px solid var(--borda);border-radius:14px;padding:.8rem}
