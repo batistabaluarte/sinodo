@@ -287,7 +287,8 @@ function usoArmazenamentoMB(igreja, dados) {
   let bytes = bytesImagemGuardada(igreja && igreja.documentoLogo)
     + bytesImagemGuardada(igreja && igreja.documentoImagem);
   Object.values((igreja && igreja.unidadesInfo) || {}).forEach(info => {
-    bytes += bytesImagemGuardada(info && info.foto);
+    bytes += bytesImagemGuardada(info && info.foto)
+      + bytesImagemGuardada(info && info.logoAplicativo);
   });
   ((igreja && igreja.podcasts) || []).forEach(e => {
     bytes += bytesImagemGuardada(e.capa);
@@ -2747,6 +2748,35 @@ const temaDaIgreja = igreja => {
 function aplicarTemaIgreja(igreja) {
   document.documentElement.dataset.temaIgreja = temaDaIgreja(igreja);
 }
+/* Logos separadas (Junio, 31/12/2026): aplicativo e documentos têm
+   uploads independentes. Igrejas antigas, que só tinham a logo dos
+   documentos, continuam vendo essa imagem no aplicativo até a
+   Pastoral enviar ou remover a logo própria do aplicativo. */
+function logoAplicativoDaIgreja(igreja) {
+  const personalizacao = igreja && igreja.unidadesInfo
+    && igreja.unidadesInfo._personalizacao;
+  if (personalizacao
+      && Object.prototype.hasOwnProperty.call(personalizacao, "logoAplicativo")) {
+    return typeof personalizacao.logoAplicativo === "string"
+      ? personalizacao.logoAplicativo : "";
+  }
+  return igreja && typeof igreja.documentoLogo === "string"
+    ? igreja.documentoLogo : "";
+}
+function definirLogoAplicativo(igreja, imagem) {
+  igreja.unidadesInfo = igreja.unidadesInfo || {};
+  igreja.unidadesInfo._personalizacao = {
+    ...(igreja.unidadesInfo._personalizacao || {}),
+    logoAplicativo: imagem || "" };
+}
+function preservarLogoAplicativoAtual(igreja) {
+  const personalizacao = igreja && igreja.unidadesInfo
+    && igreja.unidadesInfo._personalizacao;
+  if (igreja && !(personalizacao && Object.prototype.hasOwnProperty.call(
+      personalizacao, "logoAplicativo")) && igreja.documentoLogo) {
+    definirLogoAplicativo(igreja, igreja.documentoLogo);
+  }
+}
 const lancamentosDaIgreja = () => { const i = igrejaAtual();
   return i ? estado.lancamentos.filter(l => l.igrejaId === i.id) : []; };
 /* Área aberta na sessão: pastor (administrativo) troca entre Suporte,
@@ -3905,11 +3935,13 @@ function atualizarTudo() {
   const liberadas = areasLiberadasUsuario(usuario, igreja, hojeISO());
   aplicarTemaIgreja(igreja);
   const logoTopo = $("topo-igreja-logo");
+  const logoAplicativo = logoAplicativoDaIgreja(igreja);
   if (logoTopo) {
-    logoTopo.hidden = !igreja.documentoLogo;
-    if (igreja.documentoLogo) logoTopo.src = igreja.documentoLogo;
+    logoTopo.hidden = !logoAplicativo;
+    if (logoAplicativo) logoTopo.src = logoAplicativo;
+    else logoTopo.removeAttribute("src");
     const simbolo = $("topo-sinodo-simbolo");
-    if (simbolo) simbolo.hidden = !!igreja.documentoLogo;
+    if (simbolo) simbolo.hidden = !!logoAplicativo;
   }
   $("topo-igreja").textContent = igreja.nome;
   const faixaDemo = $("faixa-demo");
@@ -4470,9 +4502,19 @@ function desenharAcesso() {
   $("igreja-pix-nome").value = igreja.pix.nome || "";
   $("igreja-pix-banco").value = igreja.pix.banco || "";
   const logoPrevia = $("igreja-logo-previa");
+  const logoAplicativo = logoAplicativoDaIgreja(igreja);
   if (logoPrevia) {
-    logoPrevia.hidden = !igreja.documentoLogo;
-    if (igreja.documentoLogo) logoPrevia.src = igreja.documentoLogo;
+    logoPrevia.hidden = !logoAplicativo;
+    if (logoAplicativo) logoPrevia.src = logoAplicativo;
+    else logoPrevia.removeAttribute("src");
+  }
+  if ($("igreja-logo-status")) {
+    $("igreja-logo-status").textContent = logoAplicativo
+      ? "Logo do aplicativo guardada. Enviar outra imagem troca só a logo do aplicativo."
+      : "Nenhuma logo do aplicativo enviada ainda.";
+  }
+  if ($("botao-remover-logo-aplicativo")) {
+    $("botao-remover-logo-aplicativo").hidden = !logoAplicativo;
   }
   document.querySelectorAll('input[name="igreja-tema"]').forEach(campo => {
     campo.checked = campo.value === temaDaIgreja(igreja);
@@ -4607,8 +4649,9 @@ function desenharInicio() {
   $("inicio-saudacao").classList.toggle("aniversario-destaque", euAniversario);
   $("inicio-igreja-nome").textContent = igreja.nome;
   const logoInicio = $("inicio-igreja-logo"), inicialInicio = $("inicio-igreja-inicial");
-  if (igreja.documentoLogo) {
-    logoInicio.src = igreja.documentoLogo; logoInicio.hidden = false;
+  const logoAplicativo = logoAplicativoDaIgreja(igreja);
+  if (logoAplicativo) {
+    logoInicio.src = logoAplicativo; logoInicio.hidden = false;
     inicialInicio.hidden = true;
   } else {
     logoInicio.hidden = true; inicialInicio.hidden = false;
@@ -5809,8 +5852,8 @@ function desenharControlesLogoDocumento() {
   previa.hidden = !logo;
   if (logo) previa.src = logo; else previa.removeAttribute("src");
   $("documento-logo-status").textContent = logoIgreja
-    ? "Logo da instituição guardada. Enviar outra imagem troca a logo."
-    : "Nenhuma logo enviada ainda. Sem logo, o documento continua limpo.";
+    ? "Logo dos documentos guardada. Enviar outra imagem troca só a logo dos documentos."
+    : "Nenhuma logo dos documentos enviada ainda. Sem logo, o documento continua limpo.";
   $("botao-trocar-logo-documento").hidden = !logoIgreja;
   $("botao-remover-logo-documento").hidden = !logoIgreja;
   const previaImagem = $("documento-imagem-previa");
@@ -5819,7 +5862,7 @@ function desenharControlesLogoDocumento() {
   else previaImagem.removeAttribute("src");
   $("documento-imagem-status").textContent = imagemIgreja
     ? "Imagem personalizada guardada para a marca d'água, o cabeçalho e o rodapé."
-    : "Sem imagem personalizada: a marca d'água usa a logo da instituição.";
+    : "Sem imagem personalizada: a marca d'água usa a logo dos documentos.";
   $("botao-remover-imagem-documento").hidden = !imagemIgreja;
   const p = documentoPersonalizacao;
   $("documento-layout").value = p.layout;
@@ -5867,7 +5910,7 @@ function htmlPersonalizacaoDocumento(doc, prefixo) {
     + moldura + faixas + cantos;
   const topo = logo && p.mostrarLogoTopo
     ? `<div class="${prefixo}-logo-topo"><img src="${esc(logo)}"
-        alt="Logo da instituição"></div>` : "";
+        alt="Logo dos documentos"></div>` : "";
   return { fundo, topo,
     classes: prefixo + "-layout-" + p.layout + " " + prefixo + "-arabesco-" + p.arabesco };
 }
@@ -5909,6 +5952,18 @@ function desenharCamposDocumento(modelo) {
             `<option${opcao === valor ? " selected" : ""}>${esc(opcao)}</option>`).join("")}
         </select></label>`;
     }
+    if (campo.chave === "nome") {
+      return `<label class="documento-nome-campo">${rotulo}
+        <input data-doc-campo="nome" type="text" autocomplete="off"
+          autocapitalize="words" spellcheck="false"
+          role="combobox" aria-autocomplete="list" aria-expanded="false"
+          aria-controls="documento-nome-sugestoes"
+          value="${esc(valor)}" ${campo.obrigatorio ? "required" : ""}
+          placeholder="Digite para buscar ou escreva o nome completo">
+        <span class="nota">Comece a digitar para escolher um membro cadastrado. Se não estiver cadastrado, escreva o nome completo normalmente.</span>
+        <span id="documento-nome-sugestoes" class="documento-nome-sugestoes"
+          role="listbox" hidden></span></label>`;
+    }
     return `<label>${rotulo}
       <input data-doc-campo="${campo.chave}" type="${campo.tipo}"
         value="${esc(valor)}" ${campo.obrigatorio ? "required" : ""}
@@ -5916,6 +5971,78 @@ function desenharCamposDocumento(modelo) {
         placeholder="${esc(campo.placeholder)}">${campo.travado
           ? '<span class="nota">Puxado do cadastro pelo nome e travado.</span>' : ""}</label>`;
   }).join("");
+}
+/* Busca de nome nos documentos (Junio, 31/12/2026): quem já está
+   cadastrado na igreja aparece ao digitar e, ao escolher, o nome
+   completo e os dados da ficha entram no documento. Quem não está
+   cadastrado continua sendo digitado livremente, sem travar a
+   emissão. */
+function membrosParaDocumento() {
+  const igreja = igrejaAtual();
+  if (!igreja) return [];
+  const vistos = new Set();
+  return (estado.usuarios || []).filter(u => {
+    if (!u || u.igrejaId !== igreja.id || !String(u.nome || "").trim()) return false;
+    const chave = semAcento(u.nome) + "|" + String(u.numeroRegistro || "");
+    if (vistos.has(chave)) return false;
+    vistos.add(chave);
+    return true;
+  }).sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+}
+function fecharSugestoesNomeDocumento() {
+  const lista = $("documento-nome-sugestoes");
+  const campo = document.querySelector('[data-doc-campo="nome"]');
+  if (lista) { lista.hidden = true; lista.innerHTML = ""; }
+  if (campo) campo.setAttribute("aria-expanded", "false");
+}
+function mostrarSugestoesNomeDocumento() {
+  const campo = document.querySelector('[data-doc-campo="nome"]');
+  const lista = $("documento-nome-sugestoes");
+  if (!campo || !lista) return;
+  const busca = semAcento(campo.value.trim());
+  const termos = busca.split(/\s+/).filter(Boolean);
+  const membros = membrosParaDocumento().filter(u => {
+    if (!termos.length) return true;
+    const nome = semAcento(u.nome);
+    const registro = semAcento(u.numeroRegistro || "");
+    return termos.every(termo => nome.includes(termo) || registro.includes(termo));
+  }).slice(0, 8);
+  if (!membros.length) { fecharSugestoesNomeDocumento(); return; }
+  lista.innerHTML = membros.map(u => {
+    const ficha = u.ficha || {};
+    const detalhe = [u.numeroRegistro ? "Registro " + u.numeroRegistro : "",
+      ficha.congregacao || "", ficha.cargo || ""].filter(Boolean).join(" · ");
+    return `<button type="button" role="option" data-documento-membro="${esc(u.id)}">
+      <strong>${esc(u.nome)}</strong>${detalhe
+        ? `<span>${esc(detalhe)}</span>` : ""}</button>`;
+  }).join("");
+  lista.hidden = false;
+  campo.setAttribute("aria-expanded", "true");
+}
+function preencherCampoDocumento(chave, valor) {
+  if (valor == null || String(valor).trim() === "") return;
+  documentoValores[chave] = String(valor).trim();
+  const campo = document.querySelector('[data-doc-campo="' + chave + '"]');
+  if (campo) campo.value = documentoValores[chave];
+}
+function escolherMembroDocumento(id) {
+  const membro = membrosParaDocumento().find(u => String(u.id) === String(id));
+  if (!membro) return;
+  const ficha = membro.ficha || {};
+  preencherCampoDocumento("nome", membro.nome);
+  ["numeroRegistro", "nascimento", "congregacao", "cargo"].forEach(chave => {
+    documentoValores[chave] = "";
+    const campo = document.querySelector('[data-doc-campo="' + chave + '"]');
+    if (campo) campo.value = "";
+  });
+  preencherCampoDocumento("numeroRegistro", membro.numeroRegistro || "");
+  preencherCampoDocumento("nascimento", ficha.nascimento || "");
+  preencherCampoDocumento("congregacao", ficha.congregacao || "");
+  preencherCampoDocumento("cargo", ficha.cargo || "");
+  fecharSugestoesNomeDocumento();
+  atualizarPreviaDocumento(false);
+  const campo = document.querySelector('[data-doc-campo="nome"]');
+  if (campo) campo.focus({ preventScroll: true });
 }
 /* Documento de membro: ao digitar o nome de um membro cadastrado,
    o número de registro dele entra sozinho no campo travado, para
@@ -5979,7 +6106,7 @@ function desenharHistoricoDocumentos() {
   $("lista-documentos").innerHTML = lista.map(doc => `<li>
     ${doc.logo || doc.imagemMarca
       ? `<img class="documento-historico-logo" src="${esc(doc.logo || doc.imagemMarca)}"
-          alt="Logo da instituição neste documento">` : ""}
+          alt="Logo dos documentos neste documento">` : ""}
     <div class="info">
       <div class="titulo">📄 ${esc(doc.modeloTitulo)}
         ${doc.referencia ? "· " + esc(doc.referencia) : ""}</div>
@@ -6427,6 +6554,41 @@ $("documento-modelo").addEventListener("change", () => {
 });
 $("documento-campos").addEventListener("input", () => atualizarPreviaDocumento(false));
 $("documento-campos").addEventListener("change", () => atualizarPreviaDocumento(false));
+$("documento-campos").addEventListener("input", ev => {
+  if (ev.target.matches('[data-doc-campo="nome"]')) {
+    mostrarSugestoesNomeDocumento();
+  }
+});
+$("documento-campos").addEventListener("focusin", ev => {
+  if (ev.target.matches('[data-doc-campo="nome"]')) {
+    mostrarSugestoesNomeDocumento();
+  }
+});
+$("documento-campos").addEventListener("pointerdown", ev => {
+  const opcao = ev.target.closest("[data-documento-membro]");
+  if (!opcao) return;
+  ev.preventDefault();
+  escolherMembroDocumento(opcao.dataset.documentoMembro);
+});
+$("documento-campos").addEventListener("keydown", ev => {
+  if (!ev.target.matches('[data-doc-campo="nome"]')) return;
+  const opcoes = [...document.querySelectorAll("[data-documento-membro]")];
+  if (ev.key === "Escape") fecharSugestoesNomeDocumento();
+  if (ev.key === "ArrowDown" && opcoes.length) {
+    ev.preventDefault();
+    opcoes[0].focus();
+  }
+});
+$("documento-campos").addEventListener("focusout", ev => {
+  if (!ev.target.matches('[data-doc-campo="nome"], [data-documento-membro]')) return;
+  setTimeout(() => {
+    if (!$("documento-campos").contains(document.activeElement)
+        || !document.activeElement.matches(
+          '[data-doc-campo="nome"], [data-documento-membro]')) {
+      fecharSugestoesNomeDocumento();
+    }
+  }, 120);
+});
 $("documento-texto").addEventListener("input", () => {
   documentoTextoEditado = true;
   atualizarPreviaDocumento(false);
@@ -6550,6 +6712,7 @@ async function guardarImagemDocumento(campo, arquivo, rotulo) {
   const limiteImg = verificarLimiteGratis(igreja, "armazenamentoMB",
     estado, hojeISO(), deltaMB || 0.000001);
   if (!limiteImg.ok) { recado(limiteImg.mensagem); return; }
+  if (campo === "documentoLogo") preservarLogoAplicativoAtual(igreja);
   igreja[campo] = imagem;
   if (campo === "documentoLogo") documentoLogoAberto = null;
   else documentoImagemAberta = null;
@@ -6565,12 +6728,44 @@ async function guardarImagemDocumento(campo, arquivo, rotulo) {
   recado((anterior ? rotulo + " trocada." : rotulo + " guardada.")
     + (guardouBanco ? "" : " Vou tentar guardar no banco de novo."));
 }
+async function guardarLogoAplicativo(arquivo) {
+  const imagem = await lerLogoDocumento(arquivo);
+  if (!imagem) { recado("Não consegui ler essa imagem. Tente outra."); return; }
+  const igreja = igrejaAtual();
+  const personalizacaoAnterior = igreja.unidadesInfo
+    && igreja.unidadesInfo._personalizacao
+    ? { ...igreja.unidadesInfo._personalizacao } : null;
+  const anteriorExplicita = personalizacaoAnterior
+    && Object.prototype.hasOwnProperty.call(personalizacaoAnterior, "logoAplicativo")
+    ? personalizacaoAnterior.logoAplicativo || "" : "";
+  const deltaMB = Math.max(0, (bytesImagemGuardada(imagem)
+    - bytesImagemGuardada(anteriorExplicita)) / (1024 * 1024));
+  const limiteImg = verificarLimiteGratis(igreja, "armazenamentoMB",
+    estado, hojeISO(), deltaMB || 0.000001);
+  if (!limiteImg.ok) { recado(limiteImg.mensagem); return; }
+  definirLogoAplicativo(igreja, imagem);
+  const guardouAparelho = salvar();
+  const guardouBanco = await sincronizarRemoto();
+  if (!guardouAparelho && !guardouBanco) {
+    if (personalizacaoAnterior) {
+      igreja.unidadesInfo._personalizacao = personalizacaoAnterior;
+    } else {
+      delete igreja.unidadesInfo._personalizacao;
+    }
+    atualizarTudo();
+    recado("Não consegui guardar essa imagem. Tente uma foto menor.");
+    return;
+  }
+  atualizarTudo();
+  recado("Logo do aplicativo guardada. A logo dos documentos não mudou."
+    + (guardouBanco ? "" : " Vou tentar guardar no banco de novo."));
+}
 $("documento-logo-arquivo").addEventListener("change", async () => {
   if (!ehGerenciador()) return;
   const arquivo = $("documento-logo-arquivo").files[0];
   $("documento-logo-arquivo").value = "";
   if (arquivo) await guardarImagemDocumento("documentoLogo", arquivo,
-    "Logo da instituição");
+    "Logo dos documentos");
 });
 $("documento-imagem-arquivo").addEventListener("change", async () => {
   if (!ehGerenciador()) return;
@@ -6585,17 +6780,19 @@ $("botao-trocar-logo-documento").addEventListener("click", () => {
 });
 $("botao-remover-logo-documento").addEventListener("click", () => {
   if (!ehGerenciador()) return;
-  if (!confirm("Remover a logo da instituição deste aparelho? Documentos já emitidos no histórico continuam como foram emitidos.")) return;
+  if (!confirm("Remover a logo dos documentos? A logo do aplicativo continua como está. Documentos já emitidos no histórico continuam como foram emitidos.")) return;
   const igreja = igrejaAtual();
+  preservarLogoAplicativoAtual(igreja);
   igreja.documentoLogo = "";
   documentoLogoAberto = null;
   salvar();
+  atualizarTudo();
   atualizarPreviaDocumento(false);
-  recado("Logo removida. O documento continua limpo.");
+  recado("Logo dos documentos removida. A logo do aplicativo não mudou.");
 });
 $("botao-remover-imagem-documento").addEventListener("click", () => {
   if (!ehGerenciador()) return;
-  if (!confirm("Remover a imagem personalizada deste aparelho? A marca d'água volta a usar a logo. Documentos já emitidos continuam como foram emitidos.")) return;
+  if (!confirm("Remover a imagem personalizada deste aparelho? A marca d'água volta a usar a logo dos documentos. Documentos já emitidos continuam como foram emitidos.")) return;
   const igreja = igrejaAtual();
   igreja.documentoImagem = "";
   documentoImagemAberta = null;
@@ -6855,14 +7052,23 @@ $("igreja-logo-arquivo").addEventListener("change", async () => {
   const arquivo = $("igreja-logo-arquivo").files[0];
   $("igreja-logo-arquivo").value = "";
   if (arquivo) {
-    recado("Preparando a logo…");
+    recado("Preparando a logo do aplicativo…");
     try {
-      await guardarImagemDocumento("documentoLogo", arquivo, "Logo da igreja");
-      atualizarTudo();
+      await guardarLogoAplicativo(arquivo);
     } catch (_) {
       recado("Não consegui carregar essa logo. Tente outra imagem.");
     }
   }
+});
+$("botao-remover-logo-aplicativo").addEventListener("click", async () => {
+  if (!ehGerenciador()) return;
+  if (!confirm("Remover a logo do aplicativo? A logo dos documentos continua como está.")) return;
+  const igreja = igrejaAtual();
+  definirLogoAplicativo(igreja, "");
+  salvar();
+  atualizarTudo();
+  await sincronizarRemoto();
+  recado("Logo do aplicativo removida. A logo dos documentos não mudou.");
 });
 document.querySelectorAll('input[name="igreja-tema"]').forEach(campo => {
   campo.addEventListener("change", () => {

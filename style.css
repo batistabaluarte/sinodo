@@ -223,6 +223,19 @@ a.botao{display:inline-block}
 /* Documentos da igreja (só Pastoral) */
 .documento-campos{display:grid;grid-template-columns:1fr 1fr;gap:.2rem .9rem}
 .documento-campos label{margin:.45rem 0}
+.documento-nome-campo{position:relative}
+.documento-nome-sugestoes{position:absolute;z-index:30;left:0;right:0;top:100%;
+  display:grid;max-height:min(320px,55vh);overflow:auto;margin-top:.25rem;
+  background:#fff;border:1px solid var(--borda);border-radius:14px;
+  box-shadow:0 14px 34px rgba(18,41,77,.18);padding:.35rem}
+.documento-nome-sugestoes[hidden]{display:none}
+.documento-nome-sugestoes button{display:grid;gap:.12rem;width:100%;min-height:52px;
+  text-align:left;background:#fff;border:0;border-radius:10px;padding:.65rem .75rem;
+  color:var(--texto);font:inherit;cursor:pointer}
+.documento-nome-sugestoes button:hover,
+.documento-nome-sugestoes button:focus{background:#fff4d6;outline:2px solid var(--dourado)}
+.documento-nome-sugestoes strong{font-size:1rem;line-height:1.25}
+.documento-nome-sugestoes span{color:var(--suave);font-size:.86rem;line-height:1.3}
 .documento-campo-largo{grid-column:1/-1}
 .documento-previa-bloco{margin-top:1rem}
 .documento-previa{background:#fffdf7;border:3px double var(--dourado);border-radius:8px;

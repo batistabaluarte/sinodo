@@ -722,12 +722,17 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <div class="acoes">
           <button type="button" class="botao claro" data-ir="podcast">🎙️ Abrir Podcast e enviar episódio</button>
         </div>
-        <h4>Logo e cores da igreja</h4>
-        <p class="nota">A logo aparece no cabeçalho e no início. As cores valem para toda a igreja, em todos os aparelhos.</p>
-        <img id="igreja-logo-previa" class="igreja-logo-previa" alt="Prévia da logo da igreja" hidden>
-        <label>Enviar logo do celular
+        <h4>Logo do aplicativo e cores da igreja</h4>
+        <p class="nota">A logo do aplicativo aparece no cabeçalho e no início. Ela é separada da logo dos documentos: trocar uma não troca a outra. As cores valem para toda a igreja, em todos os aparelhos.</p>
+        <img id="igreja-logo-previa" class="igreja-logo-previa" alt="Prévia da logo do aplicativo" hidden>
+        <p class="nota" id="igreja-logo-status">Nenhuma logo do aplicativo enviada ainda.</p>
+        <label>Enviar logo do aplicativo do celular
           <input id="igreja-logo-arquivo" type="file" accept="image/jpeg,image/png,image/webp">
         </label>
+        <div class="acoes">
+          <button class="botao claro perigo" type="button"
+            id="botao-remover-logo-aplicativo" hidden>Remover logo do aplicativo</button>
+        </div>
         <fieldset class="temas-igreja">
           <legend>Cor do layout</legend>
           <label><input type="radio" name="igreja-tema" value="padrao"><span class="amostra-tema tema-padrao"></span>Azul e dourado</label>
@@ -789,22 +794,22 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <p class="nota" id="documento-descricao"></p>
 
         <div class="documento-logo-bloco">
-          <h4>Logo, marca d'água, layouts e arabescos</h4>
-          <p class="nota">Envie a logo da igreja do aparelho para personalizar
-            certificado, ofício, convite e os demais documentos. Sem logo,
+          <h4>Logo dos documentos, marca d'água, layouts e arabescos</h4>
+          <p class="nota">Envie a logo dos documentos do aparelho para personalizar
+            certificado, ofício, convite e os demais documentos. Ela é separada da logo do aplicativo: trocar uma não troca a outra. Sem logo,
             o documento continua limpo.</p>
           <img id="documento-logo-previa" class="documento-logo-previa"
-            alt="Prévia da logo da instituição" hidden>
-          <p class="nota" id="documento-logo-status">Nenhuma logo enviada ainda.</p>
-          <label>Enviar logo do aparelho
+            alt="Prévia da logo dos documentos" hidden>
+          <p class="nota" id="documento-logo-status">Nenhuma logo dos documentos enviada ainda.</p>
+          <label>Enviar logo dos documentos do aparelho
             <input id="documento-logo-arquivo" type="file"
               accept="image/png,image/jpeg,image/webp,image/svg+xml,image/*">
           </label>
           <div class="acoes">
             <button class="botao claro" type="button"
-              id="botao-trocar-logo-documento" hidden>Trocar logo</button>
+              id="botao-trocar-logo-documento" hidden>Trocar logo dos documentos</button>
             <button class="botao claro perigo" type="button"
-              id="botao-remover-logo-documento" hidden>Remover logo</button>
+              id="botao-remover-logo-documento" hidden>Remover logo dos documentos</button>
           </div>
           <label>Imagem personalizada para marca d'água, cabeçalho e rodapé (opcional)
             <input id="documento-imagem-arquivo" type="file"
@@ -813,7 +818,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
           <img id="documento-imagem-previa" class="documento-logo-previa"
             alt="Prévia da imagem personalizada" hidden>
           <p class="nota" id="documento-imagem-status">Sem imagem personalizada:
-            a marca d'água usa a logo da instituição.</p>
+            a marca d'água usa a logo dos documentos.</p>
           <div class="acoes">
             <button class="botao claro perigo" type="button"
               id="botao-remover-imagem-documento" hidden>Remover imagem personalizada</button>
