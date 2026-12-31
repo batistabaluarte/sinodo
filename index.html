@@ -47,13 +47,11 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <p>Suporte, Pastoral e Membro, com limites de uso.</p>
       </article>
       <article class="plano-cartao">
-        <h2>Plano simples</h2>
-        <p><strong>Suporte</strong></p>
-      </article>
-      <article class="plano-cartao">
         <h2>Plano completo</h2>
         <p><strong>Suporte, Pastoral e Membro</strong></p>
-        <p>Sem os limites do grátis.</p>
+        <p>Mensal, por faixa de usuários com acesso: 31 a 70, 71 a 110, 111 a 260, 261 a 510, 511 a 1010, 1011 a 2510 ou 2511 a 5010
+          usuários. Acima de 5010 usuários, solicite orçamento sem
+          compromisso. Sem os limites do grátis.</p>
       </article>
     </div>
 
@@ -212,7 +210,9 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         no <strong>Plano Grátis</strong>. A Pastoral autoriza as pessoas:
         Suporte para o caixa (ver, lançar ou editar), Pastoral para gerenciar
         e Membro para a área do membro. Quando a igreja crescer além dos
-        limites, o Plano completo remove os limites.</p>
+        limites, o Plano completo mensal remove os limites, por faixa
+        de usuários com acesso (31 a 70, 71 a 110, 111 a 260, 261 a 510, 511 a 1010, 1011 a 2510 ou 2511 a 5010; acima de 5010,
+        solicite orçamento sem compromisso).</p>
     </form>
 
     <div class="demo">
@@ -261,9 +261,9 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <h2>Igrejas e planos</h2>
     <p class="nota">O plano é da <strong>igreja</strong>, não por pessoa.
       <strong>Plano Grátis</strong>: completo até 30 usuários, com limites
-      de uso. <strong>Plano simples</strong> em dia: só o Suporte entra.
-      <strong>Plano completo</strong> em dia: Suporte, Pastoral e Membro
-      entram, sem os limites do grátis. Igreja vencida ou bloqueada:
+      de uso. <strong>Plano completo</strong> mensal em dia, por faixa de
+      usuários com acesso: Suporte, Pastoral e Membro entram, sem os
+      limites do grátis. Igreja vencida ou bloqueada:
       ninguém daquela igreja entra, sem afetar as outras.</p>
     <div class="planos" aria-label="Planos do SINODO">
       <article class="plano-cartao">
@@ -273,17 +273,18 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <p>2 unidades · 100 lançamentos/mês · 20 documentos/mês ·
           3 episódios guardados · 100 MB de fotos e comprovantes</p>
       </article>
-      <article class="plano-cartao">
-        <h2>Plano simples</h2>
-        <p><strong>Suporte</strong></p>
-        <p class="plano-valor">R$ 29,90 <span>mensal</span></p>
-        <p class="plano-valor">R$ 345,00 <span>anual</span></p>
-      </article>
       <article class="plano-cartao destaque">
         <h2>Plano completo</h2>
         <p><strong>Suporte, Pastoral e Membro</strong></p>
-        <p class="plano-valor">R$ 65,00 <span>mensal</span></p>
-        <p class="plano-valor">R$ 700 <span>anual</span></p>
+        <p class="plano-valor">31 a 70 usuários: R$ 50,00 <span>mensal</span></p>
+        <p class="plano-valor">71 a 110 usuários: R$ 64,00 <span>mensal</span></p>
+        <p class="plano-valor">111 a 260 usuários: R$ 69,00 <span>mensal</span></p>
+        <p class="plano-valor">261 a 510 usuários: R$ 84,00 <span>mensal</span></p>
+        <p class="plano-valor">511 a 1010 usuários: R$ 94,00 <span>mensal</span></p>
+        <p class="plano-valor">1011 a 2510 usuários: R$ 184,00 <span>mensal</span></p>
+        <p class="plano-valor">2511 a 5010 usuários: R$ 234,00 <span>mensal</span></p>
+        <p>Acima de 5010 usuários: solicite orçamento sem compromisso,
+          com valor manual.</p>
       </article>
     </div>
 
@@ -332,7 +333,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <div class="dois">
         <label>Plano da igreja
           <select id="dono-igreja-plano-tipo">
-            <option value="simples">Plano simples — só Suporte</option>
+            <option value="gratis">Plano Grátis — completo até 30 usuários</option>
             <option value="completo" selected>Plano completo — Suporte, Pastoral e Membro</option>
             <option value="">Sem plano (acesso bloqueado)</option>
           </select>
@@ -340,16 +341,27 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <label>Período
           <select id="dono-igreja-plano">
             <option value="mensal" selected>Mensal</option>
-            <option value="anual">Anual</option>
           </select>
         </label>
       </div>
-      <label>Valor do plano (R$)
-        <input id="dono-igreja-valor" type="number" min="0" step="0.01" inputmode="decimal" value="65" placeholder="0,00">
-      </label>
-      <p class="nota">Tabela: Plano simples R$ 29,90 mensal ou R$ 345,00 anual;
-        Plano completo R$ 65,00 mensal ou R$ 700 anual. O valor já vem preenchido
-        conforme o plano e o período escolhidos, e pode ser ajustado antes de salvar.</p>
+      <div class="dois">
+        <label>Usuários com acesso (faixa do Plano completo)
+          <input id="dono-igreja-usuarios" type="number" min="1" step="1" inputmode="numeric" value="31" placeholder="Ex.: 45">
+        </label>
+        <label>Valor do plano (R$/mês)
+          <input id="dono-igreja-valor" type="number" min="0" step="0.01" inputmode="decimal" value="50" placeholder="0,00">
+        </label>
+      </div>
+      <p class="nota" id="dono-faixa-nota"></p>
+      <p class="nota">Tabela do Plano completo mensal, por usuários com
+        acesso: 31 a 70 usuários, R$ 50,00/mês; 71 a 110 usuários,
+        R$ 64,00/mês; 111 a 260 usuários, R$ 69,00/mês; 261 a 510
+        usuários, R$ 84,00/mês; 511 a 1010 usuários, R$ 94,00/mês;
+        1011 a 2510 usuários, R$ 184,00/mês; 2511 a 5010 usuários,
+        R$ 234,00/mês. Acima de 5010 usuários, solicite orçamento sem
+        compromisso e informe o valor manual. O valor sugerido já vem
+        preenchido conforme a faixa e pode ser ajustado antes de
+        salvar.</p>
       <div class="dois">
         <label>Data do pagamento
           <input id="dono-igreja-pagamento" type="date">
@@ -358,8 +370,8 @@ window.addEventListener("beforeinstallprompt", function (evento) {
           <input id="dono-igreja-vencimento" type="date">
         </label>
       </div>
-      <p class="nota">Ao escolher o período e a data do pagamento, o vencimento é calculado
-        (mensal: 1 mês; anual: 1 ano) e pode ser ajustado antes de salvar.</p>
+      <p class="nota">Ao informar a data do pagamento, o vencimento mensal
+        é calculado (1 mês depois) e pode ser ajustado antes de salvar.</p>
       <div id="dono-gratis-bloco" class="bloco teste-dono" hidden>
         <h4>Plano Grátis completo</h4>
         <p class="nota">Suporte, Pastoral e Membro liberados dentro dos
@@ -570,9 +582,10 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <p class="nota">O plano é da igreja, não por pessoa.
           <strong>Plano Grátis</strong>: completo até 30 usuários, com
           limites de uso mostrados acima.
-          <strong>Plano simples</strong>: só o Suporte.
-          <strong>Plano completo</strong>: Suporte, Pastoral e Membro,
-          sem os limites do grátis.</p>
+          <strong>Plano completo</strong> mensal: Suporte, Pastoral e
+          Membro, sem os limites do grátis, por faixa de usuários com
+          acesso (31 a 70, 71 a 110, 111 a 260, 261 a 510, 511 a 1010, 1011 a 2510 ou 2511 a 5010 usuários; acima de 5010, solicite
+          orçamento sem compromisso).</p>
       </div>
       <ul id="lista-usuarios" class="lista"></ul>
 
