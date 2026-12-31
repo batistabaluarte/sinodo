@@ -5963,6 +5963,7 @@ function desenharCamposDocumento(modelo) {
           value="${esc(valor)}" ${campo.obrigatorio ? "required" : ""}
           placeholder="Digite para buscar ou escreva o nome completo">
         <span class="nota">Comece a digitar para escolher um membro cadastrado. Se não estiver cadastrado, escreva o nome completo normalmente.</span>
+        <span id="documento-nome-status" class="nota documento-nome-status" role="status" aria-live="polite"></span>
         <span id="documento-nome-sugestoes" class="documento-nome-sugestoes"
           role="listbox" hidden></span></label>`;
     }
@@ -5997,56 +5998,140 @@ function membrosParaDocumento() {
    recarrega acessos e fichas de toda a igreja conectada e junta com a
    lista da comunidade. Assim K encontra Kauan e NAT encontra Natan,
    não só o pastor logado (Junio, 31/12/2026). */
+function statusMembrosDocumento(texto) {
+  const el = $("documento-nome-status");
+  if (el) el.textContent = texto || "";
+}
 async function atualizarMembrosDocumento(forcar) {
   const igreja = igrejaAtual();
-  if (!igreja || !authReal || !authReal.user || !ehUuid(igreja.id)) return;
+  if (!igreja || !ehUuid(igreja.id)) return;
+  if (!authReal || !authReal.access_token) {
+    if (membrosParaDocumento().length <= 1) {
+      statusMembrosDocumento("Não consegui carregar os membros agora. "
+        + "Você pode escrever o nome completo normalmente.");
+    }
+    return;
+  }
   if (documentoMembrosAtualizando) return documentoMembrosAtualizando;
-  if (!forcar && Date.now() - documentoMembrosAtualizadosEm < 30000) return;
+  /* Se só o pastor logado está na memória, nunca espera o intervalo:
+     tenta de novo a cada foco/digitação até a lista da igreja chegar.
+     Era isso que prendia a busca no nome dele no celular. */
+  if (!forcar && membrosParaDocumento().length > 1
+      && Date.now() - documentoMembrosAtualizadosEm < 30000) return;
   documentoMembrosAtualizando = (async () => {
-    const filtro = "igreja_id=eq." + igreja.id;
-    const [acessos, fichas, comunidade] = await Promise.all([
-      buscarTabelaReal("sinodo_acessos", filtro),
-      buscarTabelaReal("sinodo_fichas", filtro),
-      rpcReal("sinodo_membros_comunidade", { p_igreja: igreja.id })
-        .catch(() => [])
-    ]);
+    statusMembrosDocumento("Buscando membros cadastrados...");
+    const filtro = "igreja_id=eq." + encodeURIComponent(igreja.id);
+    const fontes = [
+      ["acessos", () => apiReal("/rest/v1/sinodo_acessos?select="
+        + "igreja_id,user_id,nome,email,tipo,papel,membro,suporte_papel,"
+        + "pastoral_nivel,numero_registro,criado_em&" + filtro)],
+      ["fichas", () => apiReal("/rest/v1/sinodo_fichas?select="
+        + "igreja_id,user_id,nascimento,telefone,endereco,congregacao,"
+        + "batismo,cargo,ministerio,estado_civil,como_conheceu&" + filtro)],
+      ["comunidade", () => rpcReal("sinodo_membros_comunidade",
+        { p_igreja: igreja.id })],
+      ["aniversariantes", () => rpcReal("sinodo_aniversariantes",
+        { p_igreja: igreja.id })]
+    ];
+    /* Cada fonte é independente: se acessos falhar/vier vazio, a
+       comunidade ainda traz Kauan/Natan; se a comunidade falhar,
+       acessos traz todos; fichas só completam dados. Nenhuma fonte
+       derruba as outras. */
+    const resultados = await Promise.allSettled(
+      fontes.map(([, buscar]) => buscar()));
+    const dados = {};
+    const falhas = [];
+    resultados.forEach((resultado, indice) => {
+      const nomeFonte = fontes[indice][0];
+      if (resultado.status === "fulfilled"
+          && Array.isArray(resultado.value)) {
+        dados[nomeFonte] = resultado.value;
+      } else {
+        dados[nomeFonte] = [];
+        falhas.push(nomeFonte);
+      }
+    });
     const porId = new Map();
     (estado.usuarios || []).filter(u => String(u.igrejaId) === String(igreja.id))
-      .forEach(u => porId.set(String(u.id), u));
-    (comunidade || []).forEach(membro => {
-      if (!membro || !membro.user_id || !membro.nome) return;
-      const atual = porId.get(String(membro.user_id)) || {};
-      porId.set(String(membro.user_id), normalizarPermissoesUsuario({
-        ...atual, id: membro.user_id, igrejaId: igreja.id, nome: membro.nome,
-        email: atual.email || "", senha: "",
-        tipo: membro.tipo || atual.tipo,
-        papel: membro.suporte_papel || atual.papel || null,
-        acessoMembro: membro.membro !== undefined ? !!membro.membro
-          : atual.acessoMembro,
-        acessoSuporte: membro.suporte_papel || atual.acessoSuporte || null,
-        acessoPastoral: membro.pastoral_nivel || atual.acessoPastoral || null,
-        numeroRegistro: membro.numero_registro || atual.numeroRegistro || "",
-        ficha: { ...(atual.ficha || {}),
-          nascimento: membro.nascimento || (atual.ficha || {}).nascimento || "",
-          cargo: membro.cargo || (atual.ficha || {}).cargo || "" } }));
+      .forEach(u => { if (u && u.id) porId.set(String(u.id), u); });
+    const juntar = (id, parcial) => {
+      if (!id || !parcial || !String(parcial.nome || "").trim()) return;
+      try {
+        const atual = porId.get(String(id)) || {};
+        const ficha = { ...(atual.ficha || {}) };
+        Object.entries(parcial.ficha || {}).forEach(([chave, valor]) => {
+          if (valor != null && String(valor).trim() !== "") ficha[chave] = valor;
+        });
+        porId.set(String(id), normalizarPermissoesUsuario({
+          ...atual, ...parcial, id, igrejaId: igreja.id,
+          email: parcial.email || atual.email || "", senha: "",
+          numeroRegistro: parcial.numeroRegistro || atual.numeroRegistro || "",
+          ficha }));
+      } catch (_) { /* uma linha ruim não derruba a lista */ }
+    };
+    (dados.comunidade || []).forEach(membro => {
+      if (!membro) return;
+      juntar(membro.user_id, { nome: membro.nome, tipo: membro.tipo,
+        papel: membro.suporte_papel || null,
+        acessoMembro: membro.membro !== undefined ? !!membro.membro : undefined,
+        acessoSuporte: membro.suporte_papel || null,
+        acessoPastoral: membro.pastoral_nivel || null,
+        numeroRegistro: membro.numero_registro || "",
+        ficha: { nascimento: membro.nascimento || "",
+          cargo: membro.cargo || "" } });
     });
-    (acessos || []).forEach(acesso => {
-      if (!acesso || !acesso.user_id || !acesso.nome) return;
-      const atual = porId.get(String(acesso.user_id)) || {};
-      const fichaBanco = fichaDoBanco((fichas || [])
-        .find(f => String(f.user_id) === String(acesso.user_id)));
-      porId.set(String(acesso.user_id), normalizarPermissoesUsuario({
-        ...atual, ...usuarioDoBanco(acesso,
-          { ...(atual.ficha || {}), ...fichaBanco }),
-        email: acesso.email || atual.email || "" }));
+    (dados.aniversariantes || []).forEach(membro => {
+      if (!membro) return;
+      juntar(membro.user_id, { nome: membro.nome, tipo: "membro",
+        acessoMembro: true, ficha: {} });
+    });
+    const fichasPorId = new Map((dados.fichas || [])
+      .filter(f => f && f.user_id).map(f => [String(f.user_id), f]));
+    (dados.acessos || []).forEach(acesso => {
+      if (!acesso) return;
+      try {
+        const usuario = usuarioDoBanco(acesso,
+          fichaDoBanco(fichasPorId.get(String(acesso.user_id))));
+        juntar(acesso.user_id, usuario);
+      } catch (_) { /* idem */ }
+    });
+    /* Ficha sem acesso correspondente nesta rodada ainda completa
+       quem veio da comunidade/aniversariantes. */
+    fichasPorId.forEach((linha, id) => {
+      const atual = porId.get(id);
+      if (!atual) return;
+      const ficha = { ...(atual.ficha || {}) };
+      Object.entries(fichaDoBanco(linha)).forEach(([chave, valor]) => {
+        if (valor) ficha[chave] = valor;
+      });
+      porId.set(id, { ...atual, ficha });
     });
     if (porId.size) {
       estado.usuarios = (estado.usuarios || [])
         .filter(u => String(u.igrejaId) !== String(igreja.id))
         .concat([...porId.values()]);
     }
-    documentoMembrosAtualizadosEm = Date.now();
-  })().catch(() => {}).finally(() => {
+    const total = membrosParaDocumento().length;
+    if (falhas.length && total <= 1) {
+      statusMembrosDocumento("Não consegui carregar os membros agora. "
+        + "Toque no campo de novo para tentar, ou escreva o nome completo.");
+      documentoMembrosAtualizadosEm = 0;
+    } else if (falhas.length) {
+      statusMembrosDocumento(total + " membro(s) carregado(s). "
+        + "Uma parte da lista não respondeu agora; se faltar alguém, "
+        + "toque no campo de novo ou escreva o nome completo.");
+      documentoMembrosAtualizadosEm = 0;
+    } else {
+      statusMembrosDocumento(total
+        ? total + " membro(s) cadastrado(s) para buscar pelo nome."
+        : "Nenhum membro cadastrado encontrado. Escreva o nome completo.");
+      documentoMembrosAtualizadosEm = Date.now();
+    }
+  })().catch(() => {
+    documentoMembrosAtualizadosEm = 0;
+    statusMembrosDocumento("Não consegui carregar os membros agora. "
+      + "Toque no campo de novo para tentar, ou escreva o nome completo.");
+  }).finally(() => {
     documentoMembrosAtualizando = null;
     const campo = document.querySelector('[data-doc-campo="nome"]');
     if (campo && document.activeElement === campo) {

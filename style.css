@@ -224,6 +224,7 @@ a.botao{display:inline-block}
 .documento-campos{display:grid;grid-template-columns:1fr 1fr;gap:.2rem .9rem}
 .documento-campos label{margin:.45rem 0}
 .documento-nome-campo{position:relative}
+.documento-nome-status{display:block;min-height:1.1em}
 .documento-nome-sugestoes{position:absolute;z-index:30;left:0;right:0;top:100%;
   display:grid;max-height:min(320px,55vh);overflow:auto;margin-top:.25rem;
   background:#fff;border:1px solid var(--borda);border-radius:14px;
