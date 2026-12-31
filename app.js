@@ -338,8 +338,53 @@ function mensagemLimitePodcastCompleto(igreja, limite) {
     + "Episódio por link/YouTube é ilimitado. "
     + "Quem já usa continua entrando e nada foi apagado sem link válido.";
 }
+function usoUsuariosPlano(igreja, dados) {
+  /* Avisos de usuários do Plano Grátis (Junio, 31/12/2026): ao
+     chegar a 20 de 30, avisa que ainda tem mais 10; no limite, o
+     próximo cadastro espera a migração para o plano pago/Completo,
+     sem trancar quem já usa. Exceção manual muda o limite e o
+     aviso acompanha (limite menos 10). */
+  const uso = contarUsuariosComAcesso((dados || {}).usuarios,
+    igreja && igreja.id);
+  if (!ehPlanoGratis(igreja)) {
+    return { uso, limite: null, restam: null, aviso: "" };
+  }
+  const limite = limitesGratis(igreja).usuarios;
+  const restam = Math.max(0, limite - uso);
+  const aviso = restam > 0 && restam <= 10
+    ? "Aviso: sua igreja ainda tem mais " + restam
+      + (restam === 1 ? " usuário" : " usuários")
+      + " no Plano Grátis (" + uso + " de " + limite + ")."
+    : restam === 0
+      ? "Limite do Plano Grátis atingido (" + uso + " de " + limite
+        + " usuários). Para cadastrar mais pessoas, é necessário "
+        + "migrar para o plano pago (Plano completo). Fale com o "
+        + "desenvolvedor. Quem já usa continua entrando."
+      : "";
+  return { uso, limite, restam, aviso };
+}
+function avisoAoCadastrarUsuario(igreja, dados) {
+  /* Só no cadastro que chega ao limiar (20º de 30): o aviso fica
+     também fixo no uso de usuários da Pastoral. */
+  const info = usoUsuariosPlano(igreja, dados);
+  return info.limite != null && info.uso === info.limite - 10
+    ? info.aviso : "";
+}
+function textoUsoUsuarios(igreja, dados) {
+  const info = usoUsuariosPlano(igreja, dados);
+  if (info.limite == null) {
+    return "Usuários com acesso: " + info.uso + ".";
+  }
+  return "Usuários com acesso: " + info.uso + " de " + info.limite
+    + " no Plano Grátis · restam " + info.restam + "."
+    + (info.aviso ? " " + info.aviso : "");
+}
 function mensagemLimiteGratis(recurso, limite) {
-  const caminho = recurso === "podcastEpisodios"
+  const caminho = recurso === "usuarios"
+    ? "Para cadastrar mais pessoas, é necessário migrar para o "
+      + "plano pago (Plano completo). Fale com o desenvolvedor. "
+      + "Quem já usa continua entrando e nada foi apagado."
+    : recurso === "podcastEpisodios"
     ? "Para continuar, fale com o desenvolvedor sobre o Plano "
       + "completo, com 25 episódios guardados e link/YouTube "
       + "ilimitado, ou converta o episódio guardado mais antigo "
@@ -1891,6 +1936,7 @@ if (typeof module !== "undefined" && module.exports) {
     textoUsoPodcast, avisoPodcastGuardado, episodioGuardadoMaisAntigo,
     converterEpisodioParaLink, mensagemLimitePodcastCompleto,
     contarUsuariosComAcesso, usoPlanoGratis, verificarLimiteGratis,
+    usoUsuariosPlano, textoUsoUsuarios, avisoAoCadastrarUsuario,
     bytesImagemGuardada, usoArmazenamentoMB,
     mensagemLimiteGratis, resumoUsoGratis, iniciarGratis,
     somarDiasISO, vencimentoTeste7Dias, diasRestantesTeste, iniciarTeste,
@@ -4067,6 +4113,9 @@ function desenharAcesso() {
         : "Suporte, Pastoral e Membro liberados, sem limites de "
           + "congregações, lançamentos, documentos e armazenamento "
           + "geral. " + textoUsoPodcast(igreja, estado, hojeISO()));
+  if ($("uso-usuarios")) {
+    $("uso-usuarios").textContent = textoUsoUsuarios(igreja, estado);
+  }
   $("igreja-nome").value = igreja.nome;
   $("igreja-aviso").value = igreja.aviso || "";
   $("igreja-pix-chave").value = igreja.pix.chave || "";
@@ -6665,9 +6714,11 @@ $("form-usuario").addEventListener("submit", ev => {
         $("usuario-membro").checked = true;
         ajustarEditarSuporte($("usuario-suporte"), $("usuario-pastoral"));
         salvar(); atualizarTudo();
+        const aviso20 = avisoAoCadastrarUsuario(igreja, estado);
         recado("Pessoa autorizada."
           + (numero ? " Número de registro: " + numero + "." : "")
-          + " Entregue o e-mail e a senha inicial a ela.");
+          + " Entregue o e-mail e a senha inicial a ela."
+          + (aviso20 ? " " + aviso20 : ""));
       } catch (_) {
         $("usuario-erro").textContent =
           "Não consegui autorizar no banco agora. Confira e-mail, senha inicial "
@@ -6692,10 +6743,12 @@ $("form-usuario").addEventListener("submit", ev => {
   $("usuario-membro").checked = true;
   ajustarEditarSuporte($("usuario-suporte"), $("usuario-pastoral"));
   salvar(); atualizarTudo();
+  const aviso20Local = avisoAoCadastrarUsuario(igreja, estado);
   recado("Pessoa autorizada."
     + (novaPessoa.numeroRegistro
       ? " Número de registro: " + novaPessoa.numeroRegistro + "." : "")
-    + " Entregue o e-mail e a senha inicial a ela.");
+    + " Entregue o e-mail e a senha inicial a ela."
+    + (aviso20Local ? " " + aviso20Local : ""));
 });
 $("usuario-pastoral").addEventListener("change", () =>
   ajustarEditarSuporte($("usuario-suporte"), $("usuario-pastoral")));

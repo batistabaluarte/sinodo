@@ -38,25 +38,6 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <h1>SINODO</h1>
     <p class="subtitulo">A vida da igreja simplificada, unindo no digital a comunhão real.</p>
     <p class="explicacao">Gestão eclesiástica em um só lugar: comunidade, avisos, eventos, devocional e o cuidado com cada membro, com acesso restrito para quem a igreja autorizar.</p>
-    <p class="nota">Comece grátis e cresça quando a igreja crescer.
-      O plano é da igreja, não por pessoa.</p>
-    <div class="planos" aria-label="Planos do SINODO">
-      <article class="plano-cartao destaque">
-        <h2>Plano Grátis</h2>
-        <p><strong>Completo até 30 usuários</strong></p>
-        <p>Suporte, Pastoral e Membro, com limites de uso.</p>
-      </article>
-      <article class="plano-cartao">
-        <h2>Plano completo</h2>
-        <p><strong>Suporte, Pastoral e Membro</strong></p>
-        <p>Mensal ou anual, por faixa de usuários com acesso: 31 a 70, 71 a 110, 111 a 260, 261 a 510, 511 a 1010, 1011 a 2510 ou 2511 a 5010
-          usuários. No anual, pague 10 meses e ganhe 2. Sem limites de
-          congregações, lançamentos, documentos e armazenamento geral;
-          25 episódios de podcast/vídeo guardados em todas as faixas,
-          com link/YouTube ilimitado.</p>
-      </article>
-    </div>
-
     <div class="instalar-app" id="instalar-app">
       <button class="botao dourado grande" type="button" id="botao-instalar" hidden>📲 Instalar aplicativo</button>
       <button class="botao claro grande" type="button" data-atualizar-versao>🔄 Atualizar versão</button>
@@ -196,27 +177,11 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <label>Crie uma senha
         <input id="criar-senha" type="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo de 6 caracteres">
       </label>
-      <div class="bloco solicitacao-teste">
-        <p><strong>Plano Grátis completo até 30 usuários</strong><br>
-        Sua igreja já entra com Suporte, Pastoral e Membro liberados,
-        sem solicitar e sem esperar aprovação. Limites do grátis:
-        30 usuários, 2 unidades, 100 lançamentos por mês,
-        20 documentos por mês, 3 episódios de podcast guardados
-        (por link/YouTube, ilimitado) e 100 MB de fotos e comprovantes.
-        Mural, avisos, cultos, orações, devocional, aniversários e
-        fichas dos 30 usuários sem limite artificial.</p>
-      </div>
       <p id="criar-erro" class="erro" hidden></p>
       <button class="botao principal grande" type="submit">Criar o espaço da igreja</button>
-      <p class="nota">Você cria o espaço como pastor principal e já entra
-        no <strong>Plano Grátis</strong>. A Pastoral autoriza as pessoas:
-        Suporte para o caixa (ver, lançar ou editar), Pastoral para gerenciar
-        e Membro para a área do membro. Quando a igreja crescer além dos
-        limites, o Plano completo mensal ou anual é sem limites de
-        congregações, lançamentos, documentos e armazenamento geral,
-        por faixa de usuários com acesso (31 a 70, 71 a 110, 111 a 260, 261 a 510, 511 a 1010, 1011 a 2510 ou 2511 a 5010 usuários),
-        com 25 episódios guardados em todas as faixas e
-        link/YouTube ilimitado. No anual, pague 10 meses e ganhe 2.</p>
+      <p class="nota">Você cria o espaço como pastor principal. Depois,
+        a Pastoral autoriza as pessoas: Suporte para o caixa (ver, lançar
+        ou editar), Pastoral para gerenciar e Membro para a área do membro.</p>
     </form>
 
     <div class="demo">
@@ -603,6 +568,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <div class="bloco" id="bloco-plano">
         <h3>Plano da igreja</h3>
         <p id="plano-status" class="nota"></p>
+        <p id="uso-usuarios" class="nota" role="status"></p>
         <p class="nota">O plano é da igreja, não por pessoa.
           <strong>Plano Grátis</strong>: completo até 30 usuários, com
           limites de uso mostrados acima.
