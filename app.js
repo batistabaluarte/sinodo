@@ -3808,11 +3808,38 @@ $("botao-sair").addEventListener("click", () => {
 });
 
 /* ---------- navegação ---------- */
+let telaAtual = "inicio";
+function marcarNavegacaoAtiva(nome) {
+  telaAtual = nome;
+  document.querySelectorAll(".menu button[data-tela]").forEach(b => {
+    const ativo = b.dataset.tela === nome;
+    b.classList.toggle("ativo", ativo);
+    if (ativo) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  document.querySelectorAll(".atalhos-suporte button[data-ir]").forEach(b => {
+    const ativo = b.dataset.ir === nome;
+    b.classList.toggle("ativo", ativo);
+    if (ativo) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+  const barraPorTela = areaAtual() === "financeiro"
+    ? { painel: "barra-inicio", lancamentos: "barra-notificacoes",
+        relatorio: "barra-perfil" }
+    : { inicio: "barra-inicio", avisos: "barra-notificacoes",
+        ficha: "barra-perfil" };
+  document.querySelectorAll(".barra-inferior button").forEach(b => {
+    const ativo = b.id === barraPorTela[nome];
+    b.classList.toggle("ativo", ativo);
+    if (ativo) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
+}
 function trocarTela(nome) {
   const usuario = usuarioAtual();
   const telas = areaDoTipo(areaAtual(), usuario);
   if (!telas.includes(nome)) nome = telas[0] || "inicio";
-  document.querySelectorAll(".menu button").forEach(b => b.classList.toggle("ativo", b.dataset.tela === nome));
+  marcarNavegacaoAtiva(nome);
   document.querySelectorAll("#conteudo-app > .tela").forEach(tela => { tela.hidden = true; });
   /* Botão Membros lá em cima na Pastoral (Junio, 29/12/2026): vai
      direto para a parte de membros e fichas, dentro de Usuários e
@@ -3826,8 +3853,22 @@ function trocarTela(nome) {
       bloco.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 }
+function navegarPara(nome) {
+  fecharMenuLateral();
+  trocarTela(nome);
+  atualizarTudo();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
 document.querySelectorAll(".menu button[data-tela]").forEach(b =>
-  b.addEventListener("click", () => { fecharMenuLateral(); trocarTela(b.dataset.tela); atualizarTudo(); }));
+  b.addEventListener("click", () => navegarPara(b.dataset.tela)));
+/* Cartões de atalho (Suporte e Início): delegação no documento para o
+   toque funcionar também nos cartões repetidos em cada tela. */
+document.addEventListener("click", ev => {
+  const botao = ev.target.closest("[data-ir]");
+  if (!botao) return;
+  ev.preventDefault();
+  navegarPara(botao.dataset.ir);
+});
 function abrirMenuLateral() {
   const menu = $("menu-lateral"); if (!menu) return;
   menu.classList.add("aberto"); menu.setAttribute("aria-hidden", "false"); menu.removeAttribute("inert");
@@ -3846,17 +3887,12 @@ $("barra-menu").addEventListener("click", abrirMenuLateral);
 $("menu-fechar").addEventListener("click", fecharMenuLateral);
 $("menu-fundo").addEventListener("click", fecharMenuLateral);
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") fecharMenuLateral(); });
-$("barra-inicio").addEventListener("click", () => {
-  trocarTela(areaAtual() === "financeiro" ? "painel" : "inicio"); atualizarTudo();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-});
-$("barra-notificacoes").addEventListener("click", () => {
-  trocarTela(areaAtual() === "financeiro" ? "lancamentos" : "avisos"); atualizarTudo();
-});
-$("barra-perfil").addEventListener("click", () => {
-  if (areaAtual() === "financeiro") { trocarTela("relatorio"); atualizarTudo(); }
-  else { trocarTela("ficha"); atualizarTudo(); }
-});
+$("barra-inicio").addEventListener("click", () =>
+  navegarPara(areaAtual() === "financeiro" ? "painel" : "inicio"));
+$("barra-notificacoes").addEventListener("click", () =>
+  navegarPara(areaAtual() === "financeiro" ? "lancamentos" : "avisos"));
+$("barra-perfil").addEventListener("click", () =>
+  navegarPara(areaAtual() === "financeiro" ? "relatorio" : "ficha"));
 $("entrar-email").addEventListener("input", () => {
   const passo = $("passo-senha");
   if (passo) passo.classList.toggle("ativo", /.+@.+\..+/.test($("entrar-email").value));
@@ -3935,7 +3971,7 @@ function desenharPainel() {
   $("total-saldo").textContent = fmt(r.saldo);
   $("total-saldo").style.color = r.saldo < 0 ? "var(--vermelho)" : "var(--azul)";
   $("saldo-acumulado").textContent = "Acumulado até este mês: " + fmt(r.saldoAcumulado);
-  $("tabela-unidades").innerHTML = porUnidade(lista, mes, igreja.unidades).map(u =>
+  $("tabela-unidades").innerHTML = porUnidade(lista, mes, unidadesDaIgreja(igreja)).map(u =>
     `<tr><td>${esc(u.unidade)}</td><td>${fmt(u.entradas)}</td><td>${fmt(u.saidas)}</td><td><strong>${fmt(u.saldo)}</strong></td></tr>`).join("")
     + `<tr class="total-linha"><td>Total</td><td>${fmt(r.entradas)}</td><td>${fmt(r.saidas)}</td><td>${fmt(r.saldo)}</td></tr>`;
   const meses = ultimosMeses(lista, mes, 6);
@@ -4110,12 +4146,32 @@ function tabelaCategorias(titulo, itens, total) {
     <tr class="total-linha"><td>Total</td><td>${fmt(total)}</td><td>100%</td></tr>
     </tbody></table></div></div>`;
 }
+function unidadesDaIgreja(igreja) {
+  if (!igreja) return ["Sede"];
+  const nomes = [];
+  const acrescentar = nome => {
+    const limpo = String(nome || "").trim();
+    if (limpo && !nomes.some(n => n.toLowerCase() === limpo.toLowerCase())) {
+      nomes.push(limpo);
+    }
+  };
+  (Array.isArray(igreja.unidades) ? igreja.unidades : []).forEach(acrescentar);
+  Object.keys(igreja.unidadesInfo || {})
+    .filter(nome => !nome.startsWith("_")).forEach(acrescentar);
+  (igreja.cultos || []).forEach(culto => acrescentar(culto && culto.unidade));
+  lancamentosDaIgreja().forEach(l => acrescentar(l.unidade));
+  const ordem = { sede: 0, filial: 1 };
+  return (nomes.length ? nomes : ["Sede"]).sort((a, b) =>
+    (ordem[a.toLowerCase()] ?? 2) - (ordem[b.toLowerCase()] ?? 2)
+    || a.localeCompare(b, "pt-BR"));
+}
 function preencherFiltrosRelatorio() {
   const igreja = igrejaAtual(); if (!igreja) return;
   const unidadeAtual = $("relatorio-unidade").value;
   const categoriaAtual = $("relatorio-categoria").value;
   $("relatorio-unidade").innerHTML = '<option value="">Todas as unidades</option>'
-    + igreja.unidades.map(u => `<option>${esc(u)}</option>`).join("");
+    + unidadesDaIgreja(igreja).map(u =>
+      `<option value="${esc(u)}">${esc(u)}</option>`).join("");
   $("relatorio-categoria").innerHTML = '<option value="">Todas as categorias</option>'
     + [...CATEGORIAS_ENTRADA, ...CATEGORIAS_SAIDA]
       .filter((c, i, a) => a.indexOf(c) === i)
@@ -4172,7 +4228,7 @@ function desenharRelatorio() {
     { inicio: "0000-01-01", fim: filtros.periodo.fim, tipo: filtros.tipo,
       unidade: filtros.unidade, categoria: filtros.categoria });
   const saldoAcumulado = somar(acumulado, "entrada") - somar(acumulado, "saida");
-  const unidades = filtros.unidade ? [filtros.unidade] : igreja.unidades;
+  const unidades = filtros.unidade ? [filtros.unidade] : unidadesDaIgreja(igreja);
   const ordenada = lista.slice().sort((a, b) =>
     b.data.localeCompare(a.data) || b.valor - a.valor);
   $("relatorio-resumo-filtro").textContent = rotuloRelatorio(filtros)
@@ -4214,34 +4270,114 @@ $("botao-csv").addEventListener("click", () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   recado("Planilha do período gerada.");
 });
-$("botao-pdf").addEventListener("click", () => {
+async function baixarPdfRelatorio() {
   desenharRelatorio();
-  const { filtros } = listaRelatorioAtual(), igreja = igrejaAtual();
-  if (!filtros.periodo) { recado("Confira o período antes de exportar."); return; }
+  const { filtros, lista } = listaRelatorioAtual(), igreja = igrejaAtual();
+  if (!filtros.periodo || !igreja) {
+    recado("Confira o período antes de exportar."); return;
+  }
   const rotulo = rotuloRelatorio(filtros);
-  const janela = window.open("", "_blank");
-  if (!janela) { recado("O navegador bloqueou a janela do PDF. Libere e tente de novo."); return; }
-  janela.document.write(`<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>SINODO — Relatório ${esc(rotulo)}</title>
-    <style>body{font-family:Georgia,serif;color:#1d2430;margin:40px}h1{color:#12294d;letter-spacing:.15em}
-    h2{color:#12294d;border-bottom:2px solid #c9a227;padding-bottom:6px}
-    table{width:100%;border-collapse:collapse;margin:10px 0 24px}
-    td,th{padding:7px;border-bottom:1px solid #ddd;text-align:right}td:first-child,th:first-child{text-align:left}
-    .total td{font-weight:bold;border-top:2px solid #c9a227}</style></head><body>
-    <h1>SINODO</h1><p><strong>${esc(igreja.nome)}</strong> · Relatório do caixa — ${esc(rotulo)}</p>
-    ${$("relatorio-conteudo").innerHTML.replace(/class="bloco"/g, "").replace(/class="tabela-rolavel"/g, "")
-      .replace(/class="relatorio-tabela"/g, "").replace(/class="total-linha"/g, 'class="total"').replace(/class="nota"/g, "")}
-    <p>Gerado em ${dataBR(hojeISO())}.</p></body></html>`);
-  janela.document.close(); janela.focus();
-  const aguardarImagens = () => {
-    const imagens = janela.document.images ? [...janela.document.images] : [];
-    if (imagens.every(img => img.complete)) { janela.print(); return; }
-    setTimeout(aguardarImagens, 150);
+  const entradas = somar(lista, "entrada"), saidas = somar(lista, "saida");
+  const acumulado = filtrarLancamentosRelatorio(lancamentosDaIgreja(),
+    { inicio: "0000-01-01", fim: filtros.periodo.fim, tipo: filtros.tipo,
+      unidade: filtros.unidade, categoria: filtros.categoria });
+  const saldoAcumulado = somar(acumulado, "entrada") - somar(acumulado, "saida");
+  const unidades = filtros.unidade ? [filtros.unidade] : unidadesDaIgreja(igreja);
+  const linhas = [
+    { texto: "SINODO", tipo: "marca" },
+    { texto: igreja.nome, tipo: "titulo" },
+    { texto: "Relatório do caixa — " + rotulo, tipo: "subtitulo" },
+    { texto: "Entradas: " + fmt(entradas) + "   Saídas: " + fmt(saidas)
+      + "   Saldo do período: " + fmt(entradas - saidas), tipo: "destaque" },
+    { texto: "Saldo acumulado até " + dataBR(filtros.periodo.fim)
+      + " com esses filtros: " + fmt(saldoAcumulado), tipo: "texto" },
+    { texto: "Entradas por categoria", tipo: "secao" },
+    ...(porCategoriaPeriodo(lista, "entrada").length
+      ? porCategoriaPeriodo(lista, "entrada").map(i =>
+          ({ texto: i.categoria + " — " + fmt(i.valor), tipo: "texto" }))
+      : [{ texto: "Nada lançado neste período com esses filtros.", tipo: "texto" }]),
+    { texto: "Saídas por categoria", tipo: "secao" },
+    ...(porCategoriaPeriodo(lista, "saida").length
+      ? porCategoriaPeriodo(lista, "saida").map(i =>
+          ({ texto: i.categoria + " — " + fmt(i.valor), tipo: "texto" }))
+      : [{ texto: "Nada lançado neste período com esses filtros.", tipo: "texto" }]),
+    { texto: "Saldo por congregação ou unidade", tipo: "secao" },
+    ...porUnidadePeriodo(lista, unidades).map(u => ({
+      texto: u.unidade + " — Entradas " + fmt(u.entradas)
+        + " · Saídas " + fmt(u.saidas) + " · Saldo " + fmt(u.saldo),
+      tipo: "texto" })),
+    { texto: "Lançamentos do período", tipo: "secao" },
+    ...(lista.length
+      ? lista.slice().sort((a, b) => a.data.localeCompare(b.data)
+          || b.valor - a.valor).map(l => ({
+          texto: dataBR(l.data) + " · " + l.categoria
+            + (l.nome ? " · " + l.nome : "") + " · " + l.unidade
+            + " · " + l.forma + " · "
+            + (l.tipo === "entrada" ? "+" : "−") + " " + fmt(l.valor)
+            + (l.obs ? " · " + l.obs : ""),
+          tipo: "texto" }))
+      : [{ texto: "Nenhum lançamento neste período com esses filtros.", tipo: "texto" }]),
+    { texto: "Gerado em " + dataBR(hojeISO()) + ".", tipo: "rodape" }
+  ];
+  const estilos = {
+    marca: { fonte: "bold 44px Georgia, serif", altura: 58, cor: "#12294d" },
+    titulo: { fonte: "bold 38px Georgia, serif", altura: 50, cor: "#12294d" },
+    subtitulo: { fonte: "30px Georgia, serif", altura: 44, cor: "#5c6575" },
+    destaque: { fonte: "bold 29px Arial, sans-serif", altura: 44, cor: "#1d2430" },
+    secao: { fonte: "bold 32px Georgia, serif", altura: 52, cor: "#12294d" },
+    texto: { fonte: "27px Arial, sans-serif", altura: 39, cor: "#1d2430" },
+    rodape: { fonte: "24px Arial, sans-serif", altura: 38, cor: "#5c6575" }
   };
-  setTimeout(aguardarImagens, 400);
+  const margem = 90, largura = FOLHA_LARGURA - margem * 2;
+  const medidor = document.createElement("canvas").getContext("2d");
+  const paginas = [];
+  let tela = null, ctx = null, y = 0;
+  const novaPagina = () => {
+    tela = document.createElement("canvas");
+    tela.width = FOLHA_LARGURA; tela.height = FOLHA_ALTURA;
+    ctx = tela.getContext("2d");
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, FOLHA_LARGURA, FOLHA_ALTURA);
+    ctx.fillStyle = "#12294d"; ctx.fillRect(0, 0, FOLHA_LARGURA, 34);
+    ctx.fillStyle = "#c9a227"; ctx.fillRect(0, 34, FOLHA_LARGURA, 8);
+    paginas.push(tela); y = 92;
+  };
+  novaPagina();
+  for (const linha of linhas) {
+    const estilo = estilos[linha.tipo] || estilos.texto;
+    medidor.font = estilo.fonte;
+    const partes = quebrarLinhasCanvas(medidor, linha.texto, largura);
+    for (const parte of partes) {
+      if (y + estilo.altura > FOLHA_ALTURA - 80) novaPagina();
+      if (linha.tipo === "secao") {
+        ctx.fillStyle = "#c9a227";
+        ctx.fillRect(margem, y + estilo.altura - 7, largura, 3);
+      }
+      ctx.font = estilo.fonte; ctx.fillStyle = estilo.cor;
+      ctx.textBaseline = "top"; ctx.textAlign = "left";
+      ctx.fillText(parte, margem, y);
+      y += estilo.altura;
+    }
+    if (linha.tipo === "subtitulo" || linha.tipo === "destaque") y += 14;
+  }
+  const jpegs = [];
+  for (const pagina of paginas) jpegs.push(await canvasParaJpeg(pagina));
+  const blob = montarPdfImagens(jpegs);
+  const nome = "sinodo-relatorio-" + filtros.periodo.inicio
+    + "-a-" + filtros.periodo.fim + ".pdf";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  recado("PDF do relatório gerado.");
+}
+$("botao-pdf").addEventListener("click", () => {
+  recado("Gerando o PDF do relatório...");
+  baixarPdfRelatorio().catch(() =>
+    recado("Não consegui gerar o PDF neste aparelho. Tente de novo."));
 });
-
 /* ---------- acesso e unidades ---------- */
 /* Lista de membros e fichas com busca por nome, e-mail ou número de
    registro (Junio, 30/12/2026), com ou sem pontos e traço. */
@@ -4583,10 +4719,6 @@ document.addEventListener("submit", ev => {
   salvar(); desenharInicio();
   recado("Parabéns enviados para " + para.nome.split(" ")[0] + "! 🎉");
 });
-document.querySelectorAll("[data-ir]").forEach(botao => botao.addEventListener("click", () => {
-  trocarTela(botao.dataset.ir); atualizarTudo();
-}));
-
 /* mural */
 function desenharMural() {
   const usuario = usuarioAtual();

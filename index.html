@@ -504,7 +504,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <label class="mes">Mês <input id="painel-mes" type="month"></label>
       </div>
       <nav class="atalhos-inicio atalhos-suporte" aria-label="Atalhos do Suporte">
-        <button type="button" data-ir="painel"><span>📊</span>Painel</button>
+        <button type="button" data-ir="painel" class="ativo" aria-current="page"><span>📊</span>Painel</button>
         <button type="button" data-ir="lancamentos"><span>💰</span>Lançamentos</button>
         <button type="button" data-ir="relatorio"><span>🧾</span>Relatório</button>
       </nav>
@@ -541,6 +541,11 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <h2>Lançamentos</h2>
         <label class="mes">Mês <input id="lista-mes" type="month"></label>
       </div>
+      <nav class="atalhos-inicio atalhos-suporte" aria-label="Atalhos do Suporte">
+        <button type="button" data-ir="painel"><span>📊</span>Painel</button>
+        <button type="button" data-ir="lancamentos" class="ativo" aria-current="page"><span>💰</span>Lançamentos</button>
+        <button type="button" data-ir="relatorio"><span>🧾</span>Relatório</button>
+      </nav>
       <div class="filtros">
         <input id="busca" type="search" placeholder="Buscar por categoria, observação, unidade...">
         <select id="filtro-tipo" aria-label="Tipo">
@@ -561,6 +566,11 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       <div class="linha-titulo">
         <h2>Relatório por período</h2>
       </div>
+      <nav class="atalhos-inicio atalhos-suporte" aria-label="Atalhos do Suporte">
+        <button type="button" data-ir="painel"><span>📊</span>Painel</button>
+        <button type="button" data-ir="lancamentos"><span>💰</span>Lançamentos</button>
+        <button type="button" data-ir="relatorio" class="ativo" aria-current="page"><span>🧾</span>Relatório</button>
+      </nav>
       <div class="filtros relatorio-filtros">
         <label>Período
           <select id="relatorio-periodo" aria-label="Período do relatório">
@@ -599,7 +609,7 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <button id="botao-pdf" class="botao principal" type="button">Exportar PDF</button>
         <button id="botao-csv" class="botao dourado" type="button">Exportar planilha (CSV)</button>
       </div>
-      <p class="nota">O PDF abre a janela de imprimir ou salvar. A planilha abre no Excel, Google Planilhas ou similar. Os dois respeitam período, unidade, tipo e categoria escolhidos.</p>
+      <p class="nota">O PDF baixa direto no aparelho. A planilha abre no Excel, Google Planilhas ou similar. Os dois respeitam período, unidade, tipo e categoria escolhidos.</p>
     </section>
 
     <!-- ACESSO -->

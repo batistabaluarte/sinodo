@@ -360,6 +360,8 @@ a.botao{display:inline-block}
 .atalhos-inicio button{display:flex;align-items:center;gap:.75rem;text-align:left;background:#fff;border:1px solid var(--borda);border-radius:18px;padding:1rem;font-weight:800;color:var(--azul);font-size:1rem;box-shadow:0 3px 12px rgba(18,41,77,.07);min-height:64px}
 .atalhos-inicio button span{font-size:1.45rem;flex:none;width:44px;height:44px;display:grid;place-items:center;background:#fff7dd;border-radius:14px}
 .atalhos-inicio button:active{transform:scale(.98)}
+.atalhos-inicio button.ativo{background:var(--dourado);border-color:var(--dourado);color:#241a02}
+.atalhos-inicio button.ativo span{background:rgba(255,255,255,.55)}
 .atalhos-suporte{grid-template-columns:repeat(3,1fr)}
 @media(max-width:480px){.atalhos-suporte{grid-template-columns:1fr 1fr 1fr}.atalhos-suporte button{flex-direction:column;text-align:center;gap:.35rem;padding:.8rem .3rem;font-size:.88rem}}
 .agenda-grupo{font-weight:900;color:var(--azul);margin:.8rem 0 .3rem}
@@ -382,6 +384,7 @@ a.botao{display:inline-block}
 .barra-inferior button{position:relative;border:0;background:none;color:var(--suave);font-weight:800;font-size:.78rem;display:flex;flex-direction:column;align-items:center;gap:.12rem;padding:.45rem .2rem;border-radius:14px;min-height:56px}
 .barra-inferior button>span:first-child{font-size:1.35rem;line-height:1}
 .barra-inferior button:active{background:#fff7dd;color:var(--azul)}
+.barra-inferior button.ativo{background:#fff1c2;color:var(--azul);box-shadow:inset 0 3px 0 var(--dourado)}
 .barra-inferior .badge{position:absolute;top:2px;right:calc(50% - 24px)}
 .rodape{padding-bottom:6.5rem}
 .recado,.balao-nova-versao{bottom:6.2rem}
