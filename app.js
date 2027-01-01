@@ -303,6 +303,8 @@ function usoArmazenamentoMB(igreja, dados) {
       bytes += bytesImagemGuardada(d.logo)
         + bytesImagemGuardada(d.imagemMarca);
     });
+  (fonte.modulos || []).filter(m => m.igrejaId === id && m.modulo === "patrimonio")
+    .forEach(m => { bytes += bytesImagemGuardada((m.dados || {}).foto); });
   return bytes / (1024 * 1024);
 }
 function usoPlanoGratis(igreja, dados, hoje) {
@@ -8771,6 +8773,10 @@ window.__sinodoAtualizacao = atualizacaoVersao;
    é dele, do ministério dele e o catálogo básico de grupos/ensino.
    Pagamento, bloqueio e inadimplência do plano nunca aparecem aqui. */
 let editandoModulo = null;
+/* Foto do item do patrimônio escolhida no formulário e ainda não
+   salva: null = não mexeu, "" = remover, texto = foto nova já
+   reduzida pelo mesmo mecanismo das outras fotos do aplicativo. */
+let fotoPatrimonioForm = null;
 const itensModulo = tipo => (estado.modulos || [])
   .filter(i => i.igrejaId === (igrejaAtual() || {}).id && (!tipo || i.modulo === tipo));
 const itemModulo = id => (estado.modulos || []).find(i => i.id === id) || null;
@@ -8930,6 +8936,127 @@ function diasAteDataModulo(data) {
   if (!data) return null;
   const a = new Date(hojeISO() + "T12:00:00"), b = new Date(data + "T12:00:00");
   return Math.round((b - a) / 86400000);
+}
+/* Número de identificação do patrimônio (Junio, 01/01/2027):
+   três escolhas no cadastro. Já tem número: a pessoa digita e o
+   campo fica editável. Gerar automaticamente: o sistema coloca o
+   próximo número da igreja e ele fica travado. Deixar sem
+   numeração: o item fica sem número e não ganha número depois
+   sozinho. Item antigo, de antes desta regra e sem escolha
+   registrada, recebe número automático ao ser exibido.
+   Item excluído fica guardado como excluído (fora da lista) para
+   o número automático dele nunca ser reaproveitado. */
+const chaveNumeroPatrimonio = valor => {
+  const texto = String(valor == null ? "" : valor).trim();
+  return /^\d+$/.test(texto) ? String(parseInt(texto, 10)) : texto.toLowerCase();
+};
+function proximoNumeroPatrimonio() {
+  let maior = 0;
+  itensModulo("patrimonio").forEach(item => {
+    const d = item.dados || {};
+    const sequencia = Number(d.numeroSequencia) || 0;
+    const numero = /^\d+$/.test(String(d.numeroIdentificacao || "").trim())
+      ? parseInt(d.numeroIdentificacao, 10) : 0;
+    maior = Math.max(maior, sequencia, numero);
+  });
+  const proximo = maior + 1;
+  return { numero: String(proximo).padStart(4, "0"), sequencia: proximo };
+}
+function numeroPatrimonioDuplicado(numero, excluirId) {
+  const chave = chaveNumeroPatrimonio(numero);
+  if (!chave) return false;
+  return itensModulo("patrimonio").some(item => item.id !== excluirId
+    && !(item.dados || {}).excluido
+    && chaveNumeroPatrimonio((item.dados || {}).numeroIdentificacao) === chave);
+}
+function garantirNumerosPatrimonio() {
+  let mudou = false;
+  itensModulo("patrimonio").forEach(item => {
+    const d = item.dados || (item.dados = {});
+    if (d.excluido || d.numeroIdentificacao || d.numeroOrigem === "sem-numero") return;
+    const gerado = proximoNumeroPatrimonio();
+    d.numeroIdentificacao = gerado.numero;
+    d.numeroOrigem = "automatico";
+    d.numeroSequencia = gerado.sequencia;
+    mudou = true;
+  });
+  if (mudou) salvar();
+}
+function campoNumeroPatrimonio(d, editando) {
+  if (editando && d.numeroOrigem === "automatico" && d.numeroIdentificacao) {
+    return `<label>Número de identificação
+      <input name="numeroIdentificacao" type="text" value="${esc(d.numeroIdentificacao)}"
+        readonly disabled aria-readonly="true"
+        title="Número gerado pelo sistema. Não fica editável.">
+      <small>Número gerado pelo sistema. Não fica editável.</small></label>`;
+  }
+  const escolha = d.numeroOrigem === "proprio" ? "proprio"
+    : d.numeroOrigem === "sem-numero" ? "sem" : "automatico";
+  const proximo = proximoNumeroPatrimonio().numero;
+  const valor = escolha === "proprio" ? (d.numeroIdentificacao || "")
+    : escolha === "automatico" ? proximo : "";
+  return `<label>Número de identificação
+    <select name="numeroEscolha" data-numero-patrimonio-escolha>
+      <option value="proprio"${escolha === "proprio" ? " selected" : ""}>Já tem número de identificação</option>
+      <option value="automatico"${escolha === "automatico" ? " selected" : ""}>Gerar número automaticamente</option>
+      <option value="sem"${escolha === "sem" ? " selected" : ""}>Deixar sem numeração</option>
+    </select></label>
+    <label>Número
+      <input name="numeroIdentificacao" type="text" value="${esc(valor)}"
+        data-numero-patrimonio-campo data-proximo="${esc(proximo)}"
+        data-automatico="${escolha === "automatico" ? "1" : ""}"
+        data-proprio="${esc(escolha === "proprio" ? valor : "")}"
+        placeholder="${escolha === "sem" ? "Sem numeração" : "Digite o número que o item já tem"}"
+        ${escolha === "proprio" ? "required" : "disabled"}></label>
+    <small>Se já tem, digite o número. Se gerar, o sistema coloca e trava.
+      Sem numeração, o item aparece na lista sem número.</small>`;
+}
+/* Aplica a escolha do número ao salvar. Devolve erro em texto ou "". */
+function aplicarNumeroPatrimonio(dados, editando) {
+  const escolha = dados.numeroEscolha || "automatico";
+  delete dados.numeroEscolha;
+  if (editando && editando.dados.numeroOrigem === "automatico"
+      && editando.dados.numeroIdentificacao) {
+    dados.numeroIdentificacao = editando.dados.numeroIdentificacao;
+    dados.numeroOrigem = "automatico";
+    dados.numeroSequencia = editando.dados.numeroSequencia || null;
+    return "";
+  }
+  if (escolha === "proprio") {
+    const numero = String(dados.numeroIdentificacao || "").trim();
+    if (!numero) return "Digite o número de identificação que o item já tem.";
+    if (numeroPatrimonioDuplicado(numero, editando && editando.id))
+      return "Esse número de identificação já está em outro item do patrimônio desta igreja.";
+    dados.numeroIdentificacao = numero;
+    dados.numeroOrigem = "proprio";
+    dados.numeroSequencia = null;
+    return "";
+  }
+  if (escolha === "sem") {
+    dados.numeroIdentificacao = "";
+    dados.numeroOrigem = "sem-numero";
+    dados.numeroSequencia = null;
+    return "";
+  }
+  const gerado = proximoNumeroPatrimonio();
+  dados.numeroIdentificacao = gerado.numero;
+  dados.numeroOrigem = "automatico";
+  dados.numeroSequencia = gerado.sequencia;
+  return "";
+}
+/* Foto do item (Junio, 01/01/2027): mesmo envio leve das outras
+   fotos, guardada junto do item. Só Suporte e Pastoral veem o
+   patrimônio, então a foto não aparece para Membro. */
+function campoFotoPatrimonio(d) {
+  const foto = fotoPatrimonioForm === null ? (d.foto || "") : fotoPatrimonioForm;
+  return `<label>Foto do item (opcional)
+      <input type="file" accept="image/*" data-foto-patrimonio-arquivo></label>
+    <img class="patrimonio-foto" data-foto-patrimonio-previa
+      src="${esc(foto)}" alt="Foto do item do patrimônio"${foto ? "" : " hidden"}>
+    <div class="acoes"><button type="button" class="botao claro"
+      data-remover-foto-patrimonio${foto ? "" : " hidden"}>Remover foto</button></div>
+    <small>A foto é reduzida ao guardar e conta no armazenamento do plano.
+      Para trocar, escolha outra foto.</small>`;
 }
 function desenharModulos() {
   const usuario = usuarioAtual(), igreja = igrejaAtual();
@@ -9096,8 +9223,9 @@ function desenharModulos() {
   if ($("mod-ensino")) $("mod-ensino").innerHTML = html;
 
   /* Patrimônio: Suporte gerencia, Pastoral consulta */
+  garantirNumerosPatrimonio();
   const patrimonios = itensModulo("patrimonio")
-    .filter(i => podeVerItemModulo(usuario, i));
+    .filter(i => podeVerItemModulo(usuario, i) && !(i.dados || {}).excluido);
   html = `<h2>🏛️ Patrimônio</h2>
     <p class="nota">${p.suporte ? "O Suporte gerencia o patrimônio da igreja."
       : "Consulta da Pastoral. Quem gerencia é o Suporte."}</p>`;
@@ -9105,6 +9233,8 @@ function desenharModulos() {
     const d = dadosEditandoModulo("patrimonio");
     html += formularioModulo("patrimonio", "Item do patrimônio",
       campoModulo("Nome do item", "nome", d.nome, "text", true)
+      + campoNumeroPatrimonio(d, estaEditandoModulo("patrimonio"))
+      + campoFotoPatrimonio(d)
       + campoModulo("Categoria", "categoria", d.categoria)
       + `<div class="dois">${campoModulo("Quantidade", "quantidade", d.quantidade == null ? 1 : d.quantidade, "number")}
          ${campoModulo("Valor total estimado (R$)", "valor", d.valor, "number")}</div>`
@@ -9122,9 +9252,13 @@ function desenharModulos() {
        em ${patrimonios.length} item(ns) cadastrado(s).</p></article>` : "";
   html += patrimonios.map(item => { const d = item.dados;
     return cartaoModulo(item, d.nome,
-      [d.categoria, "Quantidade: " + (d.quantidade || 1),
+      [d.numeroIdentificacao ? "Nº de identificação: " + d.numeroIdentificacao
+         : "Sem numeração",
+       d.categoria, "Quantidade: " + (d.quantidade || 1),
        "Valor estimado: " + fmt(Number(d.valor) || 0), d.local,
-       "Estado: " + (d.estado || "Bom"), d.obs].filter(Boolean).join("\n"));
+       "Estado: " + (d.estado || "Bom"), d.obs].filter(Boolean).join("\n"),
+      d.foto ? `<img class="patrimonio-foto" src="${esc(d.foto)}"
+        alt="Foto de ${esc(d.nome)}">` : "");
   }).join("") || `<p class="vazio">Nenhum item de patrimônio cadastrado ainda.</p>`;
   if ($("mod-patrimonio")) $("mod-patrimonio").innerHTML = html;
 
@@ -9269,6 +9403,13 @@ document.addEventListener("submit", ev => {
       dados.autorNome = editando.dados.autorNome;
     }
     if (tipo === "conta") dados.pagoEm = editando.dados.pagoEm || "";
+    if (tipo === "patrimonio") {
+      const erroNumero = aplicarNumeroPatrimonio(dados, editando);
+      if (erroNumero) { recado(erroNumero); return; }
+      dados.foto = fotoPatrimonioForm === null
+        ? (editando.dados.foto || "") : fotoPatrimonioForm;
+      fotoPatrimonioForm = null;
+    }
     if (tipo === "mural-ministerio") {
       dados.autorId = editando.dados.autorId;
       dados.autorNome = editando.dados.autorNome;
@@ -9290,31 +9431,109 @@ document.addEventListener("submit", ev => {
     if (!permissoesUsuario(usuario).pastoral) dados.status = "pendente";
   }
   if (tipo === "conta") dados.pagoEm = "";
+  if (tipo === "patrimonio") {
+    const erroNumero = aplicarNumeroPatrimonio(dados, null);
+    if (erroNumero) { recado(erroNumero); return; }
+    dados.foto = fotoPatrimonioForm === null ? "" : fotoPatrimonioForm;
+    fotoPatrimonioForm = null;
+  }
   estado.modulos = Array.isArray(estado.modulos) ? estado.modulos : [];
   estado.modulos.push({ id: uid(), igrejaId: igreja.id, modulo: tipo, dados,
     criadoPor: usuario.id, criadoEm: hojeISO(), exemplo: !!igreja.exemplo });
   salvar(); atualizarTudo(); recado("Cadastrado.");
 });
+document.addEventListener("change", async ev => {
+  const escolhaNumero = ev.target.closest("[data-numero-patrimonio-escolha]");
+  if (escolhaNumero) {
+    const form = escolhaNumero.closest("form");
+    const campo = form && form.querySelector("[data-numero-patrimonio-campo]");
+    if (!campo) return;
+    if (campo.dataset.automatico !== "1" && campo.value)
+      campo.dataset.proprio = campo.value;
+    if (escolhaNumero.value === "proprio") {
+      campo.disabled = false; campo.required = true;
+      campo.dataset.automatico = "";
+      campo.value = campo.dataset.proprio || "";
+      campo.placeholder = "Digite o número que o item já tem";
+      campo.focus();
+    } else if (escolhaNumero.value === "automatico") {
+      campo.disabled = true; campo.required = false;
+      campo.dataset.automatico = "1";
+      campo.value = campo.dataset.proximo || "";
+    } else {
+      campo.disabled = true; campo.required = false;
+      campo.dataset.automatico = "";
+      campo.value = ""; campo.placeholder = "Sem numeração";
+    }
+    return;
+  }
+  const campoFoto = ev.target.closest("input[data-foto-patrimonio-arquivo]");
+  if (!campoFoto) return;
+  const arquivo = campoFoto.files[0];
+  campoFoto.value = "";
+  if (!arquivo) return;
+  recado("Preparando a foto…");
+  const imagem = await lerLogoDocumento(arquivo, { maximo: 900, alvoBytes: 240000 });
+  if (!imagem) { recado("Não consegui ler essa foto. Tente outra."); return; }
+  const igreja = igrejaAtual();
+  const editando = estaEditandoModulo("patrimonio")
+    ? itemModulo(editandoModulo.id) : null;
+  const fotoAtual = fotoPatrimonioForm === null
+    ? ((editando && editando.dados.foto) || "") : fotoPatrimonioForm;
+  const deltaMB = Math.max(0, (bytesImagemGuardada(imagem)
+    - bytesImagemGuardada(fotoAtual)) / (1024 * 1024));
+  const limiteFoto = verificarLimiteGratis(igreja, "armazenamentoMB",
+    estado, hojeISO(), deltaMB || 0.000001);
+  if (!limiteFoto.ok) { recado(limiteFoto.mensagem); return; }
+  fotoPatrimonioForm = imagem;
+  const form = campoFoto.closest("form");
+  const previa = form && form.querySelector("[data-foto-patrimonio-previa]");
+  if (previa) { previa.src = imagem; previa.hidden = false; }
+  const remover = form && form.querySelector("[data-remover-foto-patrimonio]");
+  if (remover) remover.hidden = false;
+  recado("Foto pronta. Salve o item para guardar.");
+});
 document.addEventListener("click", ev => {
+  const removerFoto = ev.target.closest("[data-remover-foto-patrimonio]");
+  if (removerFoto) {
+    fotoPatrimonioForm = "";
+    const form = removerFoto.closest("form");
+    const previa = form && form.querySelector("[data-foto-patrimonio-previa]");
+    if (previa) { previa.removeAttribute("src"); previa.hidden = true; }
+    removerFoto.hidden = true;
+    return;
+  }
   const botao = ev.target.closest("[data-mod-acao]");
   if (!botao) return;
   const acao = botao.dataset.modAcao;
-  if (acao === "cancelar") { editandoModulo = null; desenharModulos(); return; }
+  if (acao === "cancelar") {
+    editandoModulo = null; fotoPatrimonioForm = null; desenharModulos(); return;
+  }
   const item = itemModulo(botao.dataset.id);
   if (!item) return;
   if (acao === "editar") {
     if (!podeEditarItemModulo(usuarioAtual(), item)) return;
     editandoModulo = { tipo: item.modulo, id: item.id };
+    fotoPatrimonioForm = null;
     desenharModulos(); window.scrollTo({ top: 0, behavior: "smooth" });
   } else if (acao === "excluir") {
     if (!podeEditarItemModulo(usuarioAtual(), item)) return;
     if (!confirm("Excluir este item?")) return;
-    estado.modulos = estado.modulos.filter(i => i.id !== item.id);
-    if (item.modulo === "departamento") {
-      estado.modulos = estado.modulos.filter(i =>
-        !(i.dados && i.dados.departamentoId === item.id));
+    if (item.modulo === "patrimonio") {
+      /* Fica guardado como excluído, fora da lista e sem foto, para
+         o número automático dele nunca ser reaproveitado. */
+      item.dados.excluido = true;
+      item.dados.excluidoEm = hojeISO();
+      item.dados.foto = "";
+    } else {
+      estado.modulos = estado.modulos.filter(i => i.id !== item.id);
+      if (item.modulo === "departamento") {
+        estado.modulos = estado.modulos.filter(i =>
+          !(i.dados && i.dados.departamentoId === item.id));
+      }
     }
-    editandoModulo = null; salvar(); atualizarTudo(); recado("Excluído.");
+    editandoModulo = null; fotoPatrimonioForm = null;
+    salvar(); atualizarTudo(); recado("Excluído.");
   } else if (acao === "pagar-conta") {
     if (!podeEditarItemModulo(usuarioAtual(), item)) return;
     item.dados.pagoEm = hojeISO();
