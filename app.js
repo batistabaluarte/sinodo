@@ -454,7 +454,8 @@ function resumoUsoGratis(igreja, dados, hoje) {
   ).join(" · ");
 }
 const TELAS_COMUNIDADE = ["inicio", "mural", "avisos", "eventos", "oracao",
-  "devocional", "podcast", "dizimo", "ficha"];
+  "devocional", "podcast", "dizimo", "departamentos", "grupos", "kids",
+  "ensino", "mural-ministerio", "visitas", "ficha"];
 /* Permissões acumuláveis por pessoa (Junio, 30/12/2026): a mesma
    conta pode ser Membro, ter Suporte com papel e ter Pastoral como
    moderador/publicador ou gerenciador, sem uma permissão apagar a
@@ -769,8 +770,8 @@ function areaDoTipo(tipo, usuario) {
   if (tipo === "administrativo" && usuario && ehModeradorUsuario(usuario)) {
     return [...TELAS_COMUNIDADE];
   }
-  return { financeiro: ["painel", "lancamentos", "relatorio"],
-           administrativo: ["acesso", "documentos", "membros", ...TELAS_COMUNIDADE],
+  return { financeiro: ["painel", "lancamentos", "relatorio", "patrimonio", "contas"],
+           administrativo: ["acesso", "documentos", "membros", "patrimonio", ...TELAS_COMUNIDADE],
            membro: [...TELAS_COMUNIDADE] }[tipo] || [];
 }
 /* Aniversário: quem faz aniversário hoje (29/02 celebra em 28/02 fora de bissexto). */
@@ -2658,6 +2659,49 @@ function conteudoExemplo(estado) {
       texto: "Peço oração pela saúde da minha mãe. (EXEMPLO)", data: iso(hoje),
       visibilidade: "publica", orando: ["u-membro"], exemplo: true }
   ];
+  estado.modulos = Array.isArray(estado.modulos) ? estado.modulos : [];
+  if (!estado.modulos.some(i => i.id === "mod-ex-departamento-louvor")) {
+    const itemEx = (id, modulo, dados) => ({ id, igrejaId: "igreja-exemplo",
+      modulo, dados, criadoPor: "u-admin", criadoEm: iso(hoje), exemplo: true });
+    estado.modulos.push(
+      itemEx("mod-ex-departamento-louvor", "departamento",
+        { nome: "Louvor (EXEMPLO)", descricao: "Ministério de louvor e adoração.",
+          liderId: "u-membro", membros: ["u-membro", "u-membro2"] }),
+      itemEx("mod-ex-escala-louvor", "escala",
+        { departamentoId: "mod-ex-departamento-louvor", titulo: "Culto da Família (EXEMPLO)",
+          data: emDias(2), hora: "19:00", local: "Sede",
+          participantes: ["u-membro", "u-membro2"], obs: "Chegar às 18h para passagem de som." }),
+      itemEx("mod-ex-grupo", "grupo",
+        { nome: "Célula Vida Nova (EXEMPLO)", tipo: "Célula", liderId: "u-membro2",
+          moderadores: ["u-membro2"], membros: ["u-membro", "u-membro2"],
+          dia: "Quarta", hora: "20:00", local: "Casa do João (EXEMPLO)",
+          descricao: "Estudo e comunhão." }),
+      itemEx("mod-ex-kids-turma", "kids-turma",
+        { nome: "Kids 4 a 6 anos (EXEMPLO)", faixa: "4 a 6 anos",
+          moderadores: ["u-membro"], dia: "Domingo", hora: "19:00", local: "Sala Kids" }),
+      itemEx("mod-ex-kids-crianca", "kids-crianca",
+        { nome: "Criança Exemplo", nascimento: "", turmaId: "mod-ex-kids-turma",
+          responsavelId: "u-membro", responsavelNome: "Maria Exemplo",
+          telefone: "", obs: "" }),
+      itemEx("mod-ex-ensino", "ensino",
+        { nome: "Escola Bíblica (EXEMPLO)", tipo: "Escola", professorId: "u-pastor",
+          alunos: ["u-membro"], dia: "Domingo", hora: "09:00", local: "Sede",
+          descricao: "Estudo da Palavra." }),
+      itemEx("mod-ex-patrimonio", "patrimonio",
+        { nome: "Cadeiras do templo (EXEMPLO)", categoria: "Móveis",
+          quantidade: 120, valor: 9600, local: "Sede", estado: "Bom", obs: "" }),
+      itemEx("mod-ex-conta", "conta",
+        { nome: "Energia elétrica (EXEMPLO)", tipo: "variavel", valor: 286.40,
+          vencimento: emDias(2), recorrencia: "mensal", pagoEm: "", obs: "" }),
+      itemEx("mod-ex-mural-louvor", "mural-ministerio",
+        { departamentoId: "mod-ex-departamento-louvor", titulo: "Ensaio de sábado (EXEMPLO)",
+          texto: "Ensaio do louvor sábado às 16h na Sede.", autorId: "u-membro",
+          autorNome: "Maria Exemplo", data: iso(hoje) }),
+      itemEx("mod-ex-visita", "visita",
+        { autorId: "u-membro", autorNome: "Maria Exemplo", telefone: "",
+          endereco: "Rua Exemplo, 10 (EXEMPLO)", motivo: "Visita de oração (EXEMPLO)",
+          dataPreferida: emDias(3), status: "pendente", obsPastoral: "" }));
+  }
   /* Segunda igreja de exemplo, para Desenvolvedor: Angel, K. testar bloquear/liberar
      uma igreja sem afetar a outra. Só entra se ainda não existir;
      plano e bloqueio que Desenvolvedor: Angel, K. mudar nunca são desfeitos aqui. */
@@ -2718,7 +2762,7 @@ function estadoInicial() {
     lancamentos: exemplos(),
     pedidos: [],
     postagens: [], avisos: [], eventos: [], notificacoes: [], parabens: [],
-    documentos: [], contatosDesenvolvedor: [], pedidosSenha: [],
+    documentos: [], contatosDesenvolvedor: [], pedidosSenha: [], modulos: [],
     sessaoUsuarioId: null
   };
 }
@@ -2994,7 +3038,7 @@ async function carregarDadosReais(areaPedida) {
   const filtroIgreja = "igreja_id=eq." + igrejaId;
   const [lancamentos, postagens, comentarios, curtidas, avisos, eventos,
     notificacoes, lidas, parabens, pedidos, orando, devocionais, podcasts,
-    documentos] = await Promise.all([
+    documentos, modulos] = await Promise.all([
     liberadas.includes("financeiro")
       ? buscarTabelaReal("sinodo_lancamentos", filtroIgreja + "&order=data.desc") : [],
     comunidade ? buscarTabelaReal("sinodo_postagens", filtroIgreja + "&order=criado_em.desc") : [],
@@ -3011,7 +3055,8 @@ async function carregarDadosReais(areaPedida) {
       ? buscarTabelaReal("sinodo_devocionais", filtroIgreja + "&order=data.desc") : [],
     comunidade || pastoral
       ? buscarTabelaReal("sinodo_podcasts", filtroIgreja + "&order=data.desc") : [],
-    gerenciador ? buscarTabelaReal("sinodo_documentos", filtroIgreja + "&order=emitido_em.desc") : []
+    gerenciador ? buscarTabelaReal("sinodo_documentos", filtroIgreja + "&order=emitido_em.desc") : [],
+    buscarTabelaReal("sinodo_modulos_itens", filtroIgreja + "&order=criado_em.desc")
   ]);
   igreja.devocionais = devocionais.map(d => ({ id: d.id, data: d.data,
     titulo: d.titulo, versiculo: d.versiculo || "", texto: d.texto,
@@ -3070,6 +3115,10 @@ async function carregarDadosReais(areaPedida) {
     intensidadeMarca: d.intensidade_marca || 12, layout: d.layout || "classico",
     arabesco: d.arabesco || "cantos-dourados", emitidoPor: "",
     emitidoEm: d.emitido_em || "" })));
+  substituirColecaoReal("modulos", igrejaId, (modulos || []).map(m => ({
+    id: m.id, igrejaId, modulo: m.modulo, dados: m.dados || {},
+    criadoPor: m.criado_por || "", criadoEm: dataDeTimestamp(m.criado_em),
+    exemplo: false })));
   if (gerenciador) {
     const pedidosSenha = await rpcReal("sinodo_pedidos_senha_ler",
       { p_igreja: igrejaId }).catch(() => []);
@@ -3169,6 +3218,10 @@ function gerarLinhasRemotas(igrejaId, usuarioRemoto) {
     marca_posicoes: (d.marcaPosicoes || ["central"]).slice(),
     intensidade_marca: d.intensidadeMarca || 12, layout: d.layout || "classico",
     arabesco: d.arabesco || "cantos-dourados" })) : [];
+  tabelas.sinodo_modulos_itens = daIgrejaReal(estado.modulos)
+    .filter(item => podeEditarItemModulo(eu, item) || item.criadoPor === (eu && eu.id))
+    .map(item => ({ id: item.id, igreja_id: igrejaId, modulo: item.modulo,
+      dados: cloneReal(item.dados || {}), criado_por: item.criadoPor || (eu && eu.id) }));
   tabelas.sinodo_fichas = eu && eu.igrejaId === igrejaId ? [{
     igreja_id: igrejaId, user_id: eu.id,
     nascimento: (eu.ficha || {}).nascimento || null,
@@ -3198,7 +3251,7 @@ async function sincronizarRemoto() {
       "sinodo_comentarios", "sinodo_curtidas", "sinodo_avisos", "sinodo_eventos",
       "sinodo_notificacoes", "sinodo_notificacoes_lidas", "sinodo_parabens",
       "sinodo_pedidos_oracao", "sinodo_orando", "sinodo_devocionais",
-      "sinodo_podcasts", "sinodo_documentos", "sinodo_fichas"];
+      "sinodo_podcasts", "sinodo_documentos", "sinodo_modulos_itens", "sinodo_fichas"];
     for (const tabela of ordemGravar) {
       const antes = new Map((snapshotRemoto[tabela] || [])
         .map(linha => [chaveLinhaReal(tabela, linha), linha]));
@@ -3223,7 +3276,7 @@ async function sincronizarRemoto() {
       if (ehGerenciadorUsuario(eu)) return true;
       if (ehModeradorUsuario(eu)) {
         return ["sinodo_curtidas", "sinodo_orando",
-          "sinodo_notificacoes_lidas"].includes(tabela);
+          "sinodo_notificacoes_lidas", "sinodo_modulos_itens"].includes(tabela);
       }
       if (tabela === "sinodo_lancamentos") {
         return permissoesUsuario(eu).suporte === "editar";
@@ -3991,6 +4044,7 @@ function atualizarTudo() {
     desenharAcesso(); desenharDocumentos();
   }
   if (area !== "financeiro") desenharComunidade();
+  desenharModulos();
 }
 
 /* ---------- painel ---------- */
@@ -8704,6 +8758,570 @@ const atualizacaoVersao = (() => {
     get aguardando() { return !!aguardando; } };
 })();
 window.__sinodoAtualizacao = atualizacaoVersao;
+
+
+/* ---------- módulos: departamentos, grupos, Kids, ensino,
+   patrimônio, contas, mural por ministério e visitas
+   (Junio, 01/01/2027) ----------
+   Um item por registro em estado.modulos, sempre com igrejaId.
+   No banco real, a tabela sinodo_modulos_itens guarda o mesmo item
+   (modulo + dados) e as regras do banco repetem estas permissões.
+   Organização por área: Suporte vê patrimônio e contas; Pastoral
+   gerencia a vida da igreja e consulta patrimônio; Membro vê o que
+   é dele, do ministério dele e o catálogo básico de grupos/ensino.
+   Pagamento, bloqueio e inadimplência do plano nunca aparecem aqui. */
+let editandoModulo = null;
+const itensModulo = tipo => (estado.modulos || [])
+  .filter(i => i.igrejaId === (igrejaAtual() || {}).id && (!tipo || i.modulo === tipo));
+const itemModulo = id => (estado.modulos || []).find(i => i.id === id) || null;
+const usuariosIgrejaModulo = () => estado.usuarios
+  .filter(u => u.igrejaId === (igrejaAtual() || {}).id);
+const nomeUsuarioModulo = (id, reserva) => {
+  const u = estado.usuarios.find(x => x.id === id);
+  return u ? u.nome : (reserva || "");
+};
+const nomesUsuariosModulo = ids => (ids || [])
+  .map(id => nomeUsuarioModulo(id)).filter(Boolean).join(", ");
+const departamentoModulo = id => itemModulo(id);
+const liderDepartamentoModulo = (usuario, departamentoId) => {
+  const dep = departamentoModulo(departamentoId);
+  return !!(usuario && dep && dep.dados.liderId === usuario.id);
+};
+const cadastradoDepartamentoModulo = (usuario, departamentoId) => {
+  const dep = departamentoModulo(departamentoId);
+  return !!(usuario && dep && (dep.dados.liderId === usuario.id
+    || (dep.dados.membros || []).includes(usuario.id)));
+};
+const moderadorKidsModulo = (usuario, turmaId) => {
+  const turma = itemModulo(turmaId);
+  return !!(usuario && turma && (turma.dados.moderadores || []).includes(usuario.id));
+};
+function podeVerItemModulo(usuario, item) {
+  if (!usuario || !item) return false;
+  const p = permissoesUsuario(usuario), d = item.dados || {};
+  const gerenciador = ehGerenciadorUsuario(usuario);
+  switch (item.modulo) {
+    case "departamento": return !!(p.membro || p.pastoral);
+    case "escala": return gerenciador || liderDepartamentoModulo(usuario, d.departamentoId)
+      || (d.participantes || []).includes(usuario.id);
+    case "grupo": case "ensino": case "kids-turma":
+      return !!(p.membro || p.pastoral);
+    case "kids-crianca": return gerenciador || moderadorKidsModulo(usuario, d.turmaId)
+      || d.responsavelId === usuario.id;
+    case "patrimonio": return !!(p.suporte || p.pastoral);
+    case "conta": return !!p.suporte;
+    case "mural-ministerio": return gerenciador
+      || cadastradoDepartamentoModulo(usuario, d.departamentoId);
+    case "visita": return !!p.pastoral || d.autorId === usuario.id;
+    default: return false;
+  }
+}
+function podeEditarItemModulo(usuario, item) {
+  if (!usuario || !item) return false;
+  const p = permissoesUsuario(usuario), d = item.dados || {};
+  const gerenciador = ehGerenciadorUsuario(usuario);
+  switch (item.modulo) {
+    case "departamento": return gerenciador;
+    case "escala": return gerenciador || liderDepartamentoModulo(usuario, d.departamentoId);
+    case "grupo": return gerenciador || (d.moderadores || []).includes(usuario.id);
+    case "kids-turma": return gerenciador || (d.moderadores || []).includes(usuario.id);
+    case "kids-crianca": return gerenciador || moderadorKidsModulo(usuario, d.turmaId);
+    case "ensino": return gerenciador || d.professorId === usuario.id;
+    case "patrimonio": case "conta": return p.suporte === "editar";
+    case "mural-ministerio": return gerenciador || d.autorId === usuario.id
+      || liderDepartamentoModulo(usuario, d.departamentoId);
+    case "visita": return !!p.pastoral
+      || (d.autorId === usuario.id && (d.status || "pendente") === "pendente");
+    default: return false;
+  }
+}
+function podeCriarTipoModulo(usuario, tipo, dados) {
+  if (!usuario) return false;
+  const p = permissoesUsuario(usuario), d = dados || {};
+  const gerenciador = ehGerenciadorUsuario(usuario);
+  switch (tipo) {
+    case "departamento": case "grupo": case "kids-turma": case "ensino":
+      return gerenciador;
+    case "escala": return gerenciador || liderDepartamentoModulo(usuario, d.departamentoId)
+      || itensModulo("departamento").some(dep => dep.dados.liderId === usuario.id);
+    case "kids-crianca": return gerenciador || moderadorKidsModulo(usuario, d.turmaId)
+      || itensModulo("kids-turma").some(t => (t.dados.moderadores || []).includes(usuario.id));
+    case "patrimonio": case "conta": return pode(p.suporte, "lancar");
+    case "mural-ministerio": return gerenciador
+      || cadastradoDepartamentoModulo(usuario, d.departamentoId)
+      || itensModulo("departamento").some(dep =>
+        cadastradoDepartamentoModulo(usuario, dep.id));
+    case "visita": return !!(p.membro || p.pastoral);
+    default: return false;
+  }
+}
+const campoModulo = (rotulo, nome, valor, tipo, obrigatorio) =>
+  `<label>${esc(rotulo)} <input name="${nome}" type="${tipo || "text"}"
+    value="${esc(valor == null ? "" : valor)}"${obrigatorio ? " required" : ""}></label>`;
+const areaTextoModulo = (rotulo, nome, valor) =>
+  `<label>${esc(rotulo)} <textarea name="${nome}" rows="3">${esc(valor || "")}</textarea></label>`;
+function selectModulo(rotulo, nome, opcoes, valor) {
+  return `<label>${esc(rotulo)} <select name="${nome}">`
+    + opcoes.map(([v, t]) => `<option value="${esc(v)}"${String(v) === String(valor || "") ? " selected" : ""}>${esc(t)}</option>`).join("")
+    + `</select></label>`;
+}
+function selectUsuarioModulo(rotulo, nome, valor, vazio) {
+  const opcoes = (vazio ? [["", vazio]] : [])
+    .concat(usuariosIgrejaModulo().map(u => [u.id, u.nome]));
+  return selectModulo(rotulo, nome, opcoes, valor);
+}
+function multiUsuariosModulo(rotulo, nome, valores) {
+  const marcados = valores || [];
+  return `<label>${esc(rotulo)} <select name="${nome}" multiple size="5">`
+    + usuariosIgrejaModulo().map(u =>
+      `<option value="${esc(u.id)}"${marcados.includes(u.id) ? " selected" : ""}>${esc(u.nome)}</option>`).join("")
+    + `</select><small>Toque em cada nome para marcar ou desmarcar.</small></label>`;
+}
+function botoesItemModulo(item) {
+  if (!podeEditarItemModulo(usuarioAtual(), item)) return "";
+  return `<div class="acoes">
+    <button type="button" class="botao claro" data-mod-acao="editar" data-id="${esc(item.id)}">Editar</button>
+    <button type="button" class="botao claro" data-mod-acao="excluir" data-id="${esc(item.id)}">Excluir</button>
+  </div>`;
+}
+function cartaoModulo(item, titulo, detalhe, extra) {
+  return `<article class="bloco"><h3>${esc(titulo)}</h3>
+    <p style="white-space:pre-line">${esc(detalhe)}</p>${extra || ""}
+    ${botoesItemModulo(item)}</article>`;
+}
+function formularioModulo(tipo, titulo, campos, editando) {
+  return `<form class="bloco form-modulo" data-tipo="${tipo}">
+    <h3>${esc(editando ? "Editar: " + titulo : titulo)}</h3>${campos}
+    <div class="acoes"><button class="botao principal" type="submit">Salvar</button>
+    ${editando ? `<button class="botao claro" type="button" data-mod-acao="cancelar">Cancelar edição</button>` : ""}
+    </div></form>`;
+}
+const dadosEditandoModulo = tipo =>
+  editandoModulo && editandoModulo.tipo === tipo
+    ? (itemModulo(editandoModulo.id) || {}).dados || {} : {};
+const estaEditandoModulo = tipo =>
+  !!(editandoModulo && editandoModulo.tipo === tipo && itemModulo(editandoModulo.id));
+function proximoVencimentoConta(d) {
+  let vencimento = String(d.vencimento || "");
+  if (!vencimento) return "";
+  const hoje = hojeISO();
+  const pago = d.pagoEm && d.pagoEm >= vencimento;
+  if (pago && d.recorrencia === "unica") return "";
+  let guard = 0;
+  while (vencimento < hoje && d.recorrencia !== "unica" && guard++ < 240) {
+    const [ano, mes, dia] = vencimento.split("-").map(Number);
+    const somar = d.recorrencia === "anual" ? 12 : 1;
+    const nova = new Date(ano, mes - 1 + somar, dia);
+    vencimento = nova.getFullYear() + "-" + String(nova.getMonth() + 1).padStart(2, "0")
+      + "-" + String(nova.getDate()).padStart(2, "0");
+    if (d.pagoEm && d.pagoEm >= vencimento) continue;
+    break;
+  }
+  if (d.pagoEm && d.pagoEm >= vencimento && d.recorrencia !== "unica") {
+    const [ano, mes, dia] = vencimento.split("-").map(Number);
+    const somar = d.recorrencia === "anual" ? 12 : 1;
+    const nova = new Date(ano, mes - 1 + somar, dia);
+    vencimento = nova.getFullYear() + "-" + String(nova.getMonth() + 1).padStart(2, "0")
+      + "-" + String(nova.getDate()).padStart(2, "0");
+  }
+  return vencimento;
+}
+function diasAteDataModulo(data) {
+  if (!data) return null;
+  const a = new Date(hojeISO() + "T12:00:00"), b = new Date(data + "T12:00:00");
+  return Math.round((b - a) / 86400000);
+}
+function desenharModulos() {
+  const usuario = usuarioAtual(), igreja = igrejaAtual();
+  if (!usuario || !igreja) return;
+  estado.modulos = Array.isArray(estado.modulos) ? estado.modulos : [];
+  const p = permissoesUsuario(usuario);
+  const gerenciador = ehGerenciadorUsuario(usuario);
+  const departamentos = itensModulo("departamento")
+    .filter(i => podeVerItemModulo(usuario, i));
+  const opcoesDepartamento = departamentos.map(dep => [dep.id, dep.dados.nome]);
+  const opcoesTurma = itensModulo("kids-turma").map(t => [t.id, t.dados.nome]);
+
+  /* Departamentos e escalas */
+  let html = `<h2>🎵 Departamentos e escalas</h2>
+    <p class="nota">Você vê a sua escala. Líder de ministério edita as escalas do ministério dele.</p>`;
+  if (gerenciador) {
+    const d = dadosEditandoModulo("departamento");
+    html += formularioModulo("departamento", "Departamento / ministério",
+      campoModulo("Nome", "nome", d.nome, "text", true)
+      + areaTextoModulo("Descrição", "descricao", d.descricao)
+      + selectUsuarioModulo("Líder", "liderId", d.liderId, "Sem líder definido")
+      + multiUsuariosModulo("Membros cadastrados neste ministério", "membros", d.membros),
+      estaEditandoModulo("departamento"));
+  }
+  html += departamentos.map(dep => {
+    const d = dep.dados;
+    const veMembros = gerenciador || cadastradoDepartamentoModulo(usuario, dep.id);
+    return cartaoModulo(dep, d.nome,
+      [d.descricao, d.liderId ? "Líder: " + nomeUsuarioModulo(d.liderId) : "",
+       veMembros && (d.membros || []).length
+         ? "Membros: " + nomesUsuariosModulo(d.membros) : ""]
+        .filter(Boolean).join("\n"));
+  }).join("") || `<p class="vazio">Nenhum departamento cadastrado ainda.</p>`;
+  const departamentosEscala = departamentos.filter(dep =>
+    gerenciador || dep.dados.liderId === usuario.id);
+  if (departamentosEscala.length) {
+    const d = dadosEditandoModulo("escala");
+    html += formularioModulo("escala", "Escala do ministério",
+      selectModulo("Departamento", "departamentoId",
+        departamentosEscala.map(dep => [dep.id, dep.dados.nome]), d.departamentoId)
+      + campoModulo("Título", "titulo", d.titulo, "text", true)
+      + `<div class="dois">${campoModulo("Data", "data", d.data, "date", true)}
+         ${campoModulo("Hora", "hora", d.hora || "19:00", "time")}</div>`
+      + campoModulo("Local", "local", d.local)
+      + multiUsuariosModulo("Escalados", "participantes", d.participantes)
+      + areaTextoModulo("Observação", "obs", d.obs),
+      estaEditandoModulo("escala"));
+  }
+  html += `<h3>Escalas</h3>` + (itensModulo("escala")
+    .filter(i => podeVerItemModulo(usuario, i))
+    .sort((a, b) => String(a.dados.data).localeCompare(String(b.dados.data)))
+    .map(item => { const d = item.dados;
+      const dep = departamentoModulo(d.departamentoId);
+      return cartaoModulo(item, d.titulo,
+        [(dep ? dep.dados.nome : ""), dataBR(d.data) + (d.hora ? " às " + d.hora : ""),
+         d.local, "Escalados: " + nomesUsuariosModulo(d.participantes), d.obs]
+          .filter(Boolean).join("\n")); }).join("")
+    || `<p class="vazio">Nenhuma escala para você ainda.</p>`);
+  if ($("mod-departamentos")) $("mod-departamentos").innerHTML = html;
+
+  /* Grupos e células */
+  html = `<h2>🏠 Grupos e células</h2>
+    <p class="nota">O pastor gerencia e pode liberar moderação para membros escolhidos.</p>`;
+  if (gerenciador || itensModulo("grupo").some(i => podeEditarItemModulo(usuario, i))) {
+    const d = dadosEditandoModulo("grupo");
+    html += formularioModulo("grupo", "Grupo / célula",
+      campoModulo("Nome", "nome", d.nome, "text", true)
+      + selectModulo("Tipo", "tipo", [["Célula", "Célula"], ["Grupo", "Grupo"],
+          ["Ministério", "Ministério"], ["Outro", "Outro"]], d.tipo || "Célula")
+      + selectUsuarioModulo("Líder", "liderId", d.liderId, "Sem líder definido")
+      + (gerenciador ? multiUsuariosModulo("Moderadores liberados pelo pastor", "moderadores", d.moderadores) : "")
+      + multiUsuariosModulo("Membros do grupo", "membros", d.membros)
+      + `<div class="dois">${campoModulo("Dia", "dia", d.dia)}
+         ${campoModulo("Hora", "hora", d.hora, "time")}</div>`
+      + campoModulo("Local", "local", d.local)
+      + areaTextoModulo("Descrição", "descricao", d.descricao),
+      estaEditandoModulo("grupo"));
+  }
+  html += itensModulo("grupo").filter(i => podeVerItemModulo(usuario, i))
+    .map(item => { const d = item.dados;
+      const dentro = gerenciador || d.liderId === usuario.id
+        || (d.moderadores || []).includes(usuario.id)
+        || (d.membros || []).includes(usuario.id);
+      return cartaoModulo(item, d.nome,
+        [d.tipo, [d.dia, d.hora].filter(Boolean).join(" às "), d.local, d.descricao,
+         d.liderId ? "Líder: " + nomeUsuarioModulo(d.liderId) : "",
+         dentro && (d.membros || []).length ? "Membros: " + nomesUsuariosModulo(d.membros) : ""]
+          .filter(Boolean).join("\n")); }).join("")
+    || `<p class="vazio">Nenhum grupo cadastrado ainda.</p>`;
+  if ($("mod-grupos")) $("mod-grupos").innerHTML = html;
+
+  /* Kids */
+  html = `<h2>🧒 Kids</h2>
+    <p class="nota">O pastor gerencia e pode liberar moderação. Responsável vê só a criança dele.</p>`;
+  if (gerenciador || itensModulo("kids-turma").some(i => podeEditarItemModulo(usuario, i))) {
+    const d = dadosEditandoModulo("kids-turma");
+    html += formularioModulo("kids-turma", "Turma Kids",
+      campoModulo("Nome da turma", "nome", d.nome, "text", true)
+      + campoModulo("Faixa etária", "faixa", d.faixa)
+      + (gerenciador ? multiUsuariosModulo("Moderadores liberados pelo pastor", "moderadores", d.moderadores) : "")
+      + `<div class="dois">${campoModulo("Dia", "dia", d.dia)}
+         ${campoModulo("Hora", "hora", d.hora, "time")}</div>`
+      + campoModulo("Local", "local", d.local),
+      estaEditandoModulo("kids-turma"));
+    const c = dadosEditandoModulo("kids-crianca");
+    html += formularioModulo("kids-crianca", "Criança",
+      campoModulo("Nome da criança", "nome", c.nome, "text", true)
+      + campoModulo("Nascimento", "nascimento", c.nascimento, "date")
+      + selectModulo("Turma", "turmaId", opcoesTurma, c.turmaId)
+      + selectUsuarioModulo("Responsável com acesso", "responsavelId", c.responsavelId,
+          "Responsável sem acesso ao aplicativo")
+      + campoModulo("Nome do responsável", "responsavelNome", c.responsavelNome)
+      + campoModulo("Telefone do responsável", "telefone", c.telefone, "tel")
+      + areaTextoModulo("Observação para a equipe", "obs", c.obs),
+      estaEditandoModulo("kids-crianca"));
+  }
+  html += itensModulo("kids-turma").filter(i => podeVerItemModulo(usuario, i))
+    .map(item => { const d = item.dados;
+      return cartaoModulo(item, d.nome,
+        [d.faixa, [d.dia, d.hora].filter(Boolean).join(" às "), d.local]
+          .filter(Boolean).join("\n")); }).join("")
+    || `<p class="vazio">Nenhuma turma Kids cadastrada ainda.</p>`;
+  const criancas = itensModulo("kids-crianca")
+    .filter(i => podeVerItemModulo(usuario, i));
+  if (criancas.length) html += `<h3>Crianças</h3>` + criancas.map(item => {
+    const d = item.dados, turma = itemModulo(d.turmaId);
+    return cartaoModulo(item, d.nome,
+      [turma ? turma.dados.nome : "",
+       d.nascimento ? "Nascimento: " + dataBR(d.nascimento) : "",
+       "Responsável: " + (d.responsavelNome || nomeUsuarioModulo(d.responsavelId)),
+       d.telefone ? "Telefone: " + d.telefone : "", d.obs]
+        .filter(Boolean).join("\n"));
+  }).join("");
+  if ($("mod-kids")) $("mod-kids").innerHTML = html;
+
+  /* Ensino */
+  html = `<h2>📚 Ensino</h2>
+    <p class="nota">Estudos, escolas e turmas. Você vê onde está inscrito.</p>`;
+  if (gerenciador || itensModulo("ensino").some(i => podeEditarItemModulo(usuario, i))) {
+    const d = dadosEditandoModulo("ensino");
+    html += formularioModulo("ensino", "Estudo, escola ou turma",
+      campoModulo("Nome", "nome", d.nome, "text", true)
+      + selectModulo("Tipo", "tipo", [["Estudo", "Estudo"], ["Escola", "Escola"],
+          ["Turma", "Turma"], ["Curso", "Curso"]], d.tipo || "Estudo")
+      + selectUsuarioModulo("Professor", "professorId", d.professorId, "Sem professor definido")
+      + multiUsuariosModulo("Alunos inscritos", "alunos", d.alunos)
+      + `<div class="dois">${campoModulo("Dia", "dia", d.dia)}
+         ${campoModulo("Hora", "hora", d.hora, "time")}</div>`
+      + campoModulo("Local", "local", d.local)
+      + areaTextoModulo("Descrição", "descricao", d.descricao),
+      estaEditandoModulo("ensino"));
+  }
+  html += itensModulo("ensino").filter(i => podeVerItemModulo(usuario, i))
+    .map(item => { const d = item.dados;
+      const dentro = gerenciador || d.professorId === usuario.id
+        || (d.alunos || []).includes(usuario.id);
+      return cartaoModulo(item, d.nome,
+        [d.tipo, [d.dia, d.hora].filter(Boolean).join(" às "), d.local, d.descricao,
+         d.professorId ? "Professor: " + nomeUsuarioModulo(d.professorId) : "",
+         (d.alunos || []).includes(usuario.id) ? "Você está inscrito." : "",
+         dentro && (d.alunos || []).length ? "Alunos: " + nomesUsuariosModulo(d.alunos) : ""]
+          .filter(Boolean).join("\n")); }).join("")
+    || `<p class="vazio">Nenhum estudo, escola ou turma cadastrado ainda.</p>`;
+  if ($("mod-ensino")) $("mod-ensino").innerHTML = html;
+
+  /* Patrimônio: Suporte gerencia, Pastoral consulta */
+  const patrimonios = itensModulo("patrimonio")
+    .filter(i => podeVerItemModulo(usuario, i));
+  html = `<h2>🏛️ Patrimônio</h2>
+    <p class="nota">${p.suporte ? "O Suporte gerencia o patrimônio da igreja."
+      : "Consulta da Pastoral. Quem gerencia é o Suporte."}</p>`;
+  if (pode(p.suporte, "lancar")) {
+    const d = dadosEditandoModulo("patrimonio");
+    html += formularioModulo("patrimonio", "Item do patrimônio",
+      campoModulo("Nome do item", "nome", d.nome, "text", true)
+      + campoModulo("Categoria", "categoria", d.categoria)
+      + `<div class="dois">${campoModulo("Quantidade", "quantidade", d.quantidade == null ? 1 : d.quantidade, "number")}
+         ${campoModulo("Valor total estimado (R$)", "valor", d.valor, "number")}</div>`
+      + campoModulo("Local / unidade", "local", d.local)
+      + selectModulo("Estado", "estado", [["Bom", "Bom"], ["Regular", "Regular"],
+          ["Precisa de reparo", "Precisa de reparo"], ["Inutilizado", "Inutilizado"]],
+          d.estado || "Bom")
+      + areaTextoModulo("Observação", "obs", d.obs),
+      estaEditandoModulo("patrimonio"));
+  }
+  const totalPatrimonio = patrimonios.reduce((soma, i) =>
+    soma + (Number(i.dados.valor) || 0), 0);
+  html += patrimonios.length
+    ? `<article class="bloco"><h3>Total estimado</h3><p><strong>${fmt(totalPatrimonio)}</strong>
+       em ${patrimonios.length} item(ns) cadastrado(s).</p></article>` : "";
+  html += patrimonios.map(item => { const d = item.dados;
+    return cartaoModulo(item, d.nome,
+      [d.categoria, "Quantidade: " + (d.quantidade || 1),
+       "Valor estimado: " + fmt(Number(d.valor) || 0), d.local,
+       "Estado: " + (d.estado || "Bom"), d.obs].filter(Boolean).join("\n"));
+  }).join("") || `<p class="vazio">Nenhum item de patrimônio cadastrado ainda.</p>`;
+  if ($("mod-patrimonio")) $("mod-patrimonio").innerHTML = html;
+
+  /* Contas fixas e variáveis: só Suporte, lembrete 3 dias antes */
+  const contas = itensModulo("conta").filter(i => podeVerItemModulo(usuario, i))
+    .sort((a, b) => String(proximoVencimentoConta(a.dados) || "9999")
+      .localeCompare(String(proximoVencimentoConta(b.dados) || "9999")));
+  const vencendo = contas.filter(item => {
+    const dias = diasAteDataModulo(proximoVencimentoConta(item.dados));
+    return dias !== null && dias <= 3;
+  });
+  html = `<h2>🧾 Contas fixas e variáveis</h2>
+    <p class="nota">Só o Suporte vê. Lembrete a partir de 3 dias antes do vencimento.</p>`;
+  if (vencendo.length) html += `<article class="bloco"><h3>⚠️ Vencendo em até 3 dias</h3>`
+    + vencendo.map(item => { const d = item.dados;
+        const vencimento = proximoVencimentoConta(d);
+        const dias = diasAteDataModulo(vencimento);
+        return `<p><strong>${esc(d.nome)}</strong>: ${fmt(Number(d.valor) || 0)},
+          vence ${dataBR(vencimento)}${dias < 0 ? " (vencida)" : dias === 0 ? " (hoje)" : ""}.</p>`;
+      }).join("") + `</article>`;
+  if (pode(p.suporte, "lancar")) {
+    const d = dadosEditandoModulo("conta");
+    html += formularioModulo("conta", "Conta a pagar",
+      campoModulo("Nome da conta", "nome", d.nome, "text", true)
+      + selectModulo("Tipo", "tipo", [["fixa", "Fixa"], ["variavel", "Variável"]],
+          d.tipo || "fixa")
+      + `<div class="dois">${campoModulo("Valor (R$)", "valor", d.valor, "number")}
+         ${campoModulo("Vencimento", "vencimento", d.vencimento, "date", true)}</div>`
+      + selectModulo("Repete", "recorrencia", [["mensal", "Todo mês"],
+          ["anual", "Todo ano"], ["unica", "Não repete"]], d.recorrencia || "mensal")
+      + areaTextoModulo("Observação", "obs", d.obs),
+      estaEditandoModulo("conta"));
+  }
+  html += contas.map(item => { const d = item.dados;
+    const vencimento = proximoVencimentoConta(d);
+    const dias = diasAteDataModulo(vencimento);
+    const extra = podeEditarItemModulo(usuario, item) && vencimento
+      ? `<div class="acoes"><button type="button" class="botao dourado"
+           data-mod-acao="pagar-conta" data-id="${esc(item.id)}">Marcar como paga</button></div>` : "";
+    return cartaoModulo(item, d.nome,
+      [(d.tipo === "fixa" ? "Conta fixa" : "Conta variável"),
+       "Valor: " + fmt(Number(d.valor) || 0),
+       vencimento ? "Próximo vencimento: " + dataBR(vencimento)
+         + (dias < 0 ? " (vencida)" : dias === 0 ? " (hoje)"
+           : dias <= 3 ? " (faltam " + dias + " dia(s))" : "") : "Sem vencimento pendente",
+       d.pagoEm ? "Último pagamento registrado: " + dataBR(d.pagoEm) : "", d.obs]
+        .filter(Boolean).join("\n"), extra);
+  }).join("") || `<p class="vazio">Nenhuma conta cadastrada ainda.</p>`;
+  if ($("mod-contas")) $("mod-contas").innerHTML = html;
+
+  /* Mural separado por ministério */
+  const departamentosMural = departamentos.filter(dep =>
+    gerenciador || cadastradoDepartamentoModulo(usuario, dep.id));
+  html = `<h2>📌 Mural do ministério</h2>
+    <p class="nota">Avisos e recados de cada ministério. Publica quem está cadastrado nele pelo líder ou pelo pastor.</p>`;
+  if (departamentosMural.length) {
+    const d = dadosEditandoModulo("mural-ministerio");
+    html += formularioModulo("mural-ministerio", "Publicar no mural do ministério",
+      selectModulo("Ministério", "departamentoId",
+        departamentosMural.map(dep => [dep.id, dep.dados.nome]), d.departamentoId)
+      + campoModulo("Título", "titulo", d.titulo, "text", true)
+      + areaTextoModulo("Recado", "texto", d.texto),
+      estaEditandoModulo("mural-ministerio"));
+  } else {
+    html += `<p class="nota">Você ainda não está cadastrado em nenhum ministério. Peça ao líder ou ao pastor para cadastrar você.</p>`;
+  }
+  html += itensModulo("mural-ministerio")
+    .filter(i => podeVerItemModulo(usuario, i))
+    .sort((a, b) => String(b.dados.data || b.criadoEm)
+      .localeCompare(String(a.dados.data || a.criadoEm)))
+    .map(item => { const d = item.dados;
+      const dep = departamentoModulo(d.departamentoId);
+      return cartaoModulo(item, d.titulo,
+        [(dep ? dep.dados.nome : ""), d.texto,
+         (d.autorNome || nomeUsuarioModulo(d.autorId))
+           + (d.data ? " · " + dataBR(d.data) : "")].filter(Boolean).join("\n"));
+    }).join("") || `<p class="vazio">Nenhum recado nos seus ministérios ainda.</p>`;
+  if ($("mod-mural-ministerio")) $("mod-mural-ministerio").innerHTML = html;
+
+  /* Solicitação de visitas */
+  html = `<h2>🚪 Solicitar visita</h2>
+    <p class="nota">${p.pastoral ? "Solicitações recebidas para a Pastoral atender."
+      : "Peça uma visita da igreja. Só você e a Pastoral veem o seu pedido."}</p>`;
+  if (p.membro || p.pastoral) {
+    const d = dadosEditandoModulo("visita");
+    html += formularioModulo("visita", "Solicitação de visita",
+      campoModulo("Telefone para contato", "telefone", d.telefone, "tel")
+      + campoModulo("Endereço da visita", "endereco", d.endereco, "text", true)
+      + areaTextoModulo("Motivo / como podemos ajudar", "motivo", d.motivo)
+      + campoModulo("Data preferida", "dataPreferida", d.dataPreferida, "date")
+      + (p.pastoral ? selectModulo("Situação", "status",
+          [["pendente", "Pendente"], ["agendada", "Agendada"], ["atendida", "Atendida"]],
+          d.status || "pendente")
+        + areaTextoModulo("Observação da Pastoral", "obsPastoral", d.obsPastoral) : ""),
+      estaEditandoModulo("visita"));
+  }
+  html += itensModulo("visita").filter(i => podeVerItemModulo(usuario, i))
+    .sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)))
+    .map(item => { const d = item.dados;
+      const rotuloStatus = { pendente: "Pendente", agendada: "Agendada",
+        atendida: "Atendida" }[d.status || "pendente"];
+      return cartaoModulo(item,
+        (p.pastoral ? (d.autorNome || nomeUsuarioModulo(d.autorId)) + " · " : "")
+          + "Visita " + rotuloStatus.toLowerCase(),
+        [d.endereco, d.telefone ? "Telefone: " + d.telefone : "", d.motivo,
+         d.dataPreferida ? "Data preferida: " + dataBR(d.dataPreferida) : "",
+         p.pastoral && d.obsPastoral ? "Pastoral: " + d.obsPastoral : ""]
+          .filter(Boolean).join("\n"));
+    }).join("") || `<p class="vazio">Nenhuma solicitação de visita ainda.</p>`;
+  if ($("mod-visitas")) $("mod-visitas").innerHTML = html;
+}
+document.addEventListener("submit", ev => {
+  const form = ev.target.closest(".form-modulo");
+  if (!form) return;
+  ev.preventDefault();
+  const usuario = usuarioAtual(), igreja = igrejaAtual();
+  if (!usuario || !igreja) return;
+  const tipo = form.dataset.tipo;
+  const bruto = new FormData(form);
+  const dados = {};
+  for (const [chave, valor] of bruto.entries()) {
+    if (["membros", "moderadores", "participantes", "alunos"].includes(chave)) {
+      dados[chave] = bruto.getAll(chave).map(String);
+    } else dados[chave] = String(valor).trim();
+  }
+  ["valor", "quantidade"].forEach(chave => {
+    if (dados[chave] !== undefined && dados[chave] !== "")
+      dados[chave] = Number(String(dados[chave]).replace(",", "."));
+  });
+  const editando = estaEditandoModulo(tipo) ? itemModulo(editandoModulo.id) : null;
+  if (editando) {
+    if (!podeEditarItemModulo(usuario, editando)) {
+      recado("Você não tem permissão para editar este item."); return;
+    }
+    /* Moderador não muda quem modera; autor não muda a situação da visita. */
+    if (!ehGerenciadorUsuario(usuario) && editando.dados.moderadores)
+      dados.moderadores = editando.dados.moderadores;
+    if (tipo === "visita" && !permissoesUsuario(usuario).pastoral) {
+      dados.status = editando.dados.status || "pendente";
+      dados.obsPastoral = editando.dados.obsPastoral || "";
+      dados.autorId = editando.dados.autorId;
+      dados.autorNome = editando.dados.autorNome;
+    }
+    if (tipo === "conta") dados.pagoEm = editando.dados.pagoEm || "";
+    if (tipo === "mural-ministerio") {
+      dados.autorId = editando.dados.autorId;
+      dados.autorNome = editando.dados.autorNome;
+      dados.data = editando.dados.data || hojeISO();
+    }
+    editando.dados = { ...editando.dados, ...dados };
+    editandoModulo = null;
+    salvar(); atualizarTudo(); recado("Salvo.");
+    return;
+  }
+  if (!podeCriarTipoModulo(usuario, tipo, dados)) {
+    recado("Você não tem permissão para cadastrar neste módulo."); return;
+  }
+  if (tipo === "mural-ministerio") {
+    dados.autorId = usuario.id; dados.autorNome = usuario.nome; dados.data = hojeISO();
+  }
+  if (tipo === "visita") {
+    dados.autorId = usuario.id; dados.autorNome = usuario.nome;
+    if (!permissoesUsuario(usuario).pastoral) dados.status = "pendente";
+  }
+  if (tipo === "conta") dados.pagoEm = "";
+  estado.modulos = Array.isArray(estado.modulos) ? estado.modulos : [];
+  estado.modulos.push({ id: uid(), igrejaId: igreja.id, modulo: tipo, dados,
+    criadoPor: usuario.id, criadoEm: hojeISO(), exemplo: !!igreja.exemplo });
+  salvar(); atualizarTudo(); recado("Cadastrado.");
+});
+document.addEventListener("click", ev => {
+  const botao = ev.target.closest("[data-mod-acao]");
+  if (!botao) return;
+  const acao = botao.dataset.modAcao;
+  if (acao === "cancelar") { editandoModulo = null; desenharModulos(); return; }
+  const item = itemModulo(botao.dataset.id);
+  if (!item) return;
+  if (acao === "editar") {
+    if (!podeEditarItemModulo(usuarioAtual(), item)) return;
+    editandoModulo = { tipo: item.modulo, id: item.id };
+    desenharModulos(); window.scrollTo({ top: 0, behavior: "smooth" });
+  } else if (acao === "excluir") {
+    if (!podeEditarItemModulo(usuarioAtual(), item)) return;
+    if (!confirm("Excluir este item?")) return;
+    estado.modulos = estado.modulos.filter(i => i.id !== item.id);
+    if (item.modulo === "departamento") {
+      estado.modulos = estado.modulos.filter(i =>
+        !(i.dados && i.dados.departamentoId === item.id));
+    }
+    editandoModulo = null; salvar(); atualizarTudo(); recado("Excluído.");
+  } else if (acao === "pagar-conta") {
+    if (!podeEditarItemModulo(usuarioAtual(), item)) return;
+    item.dados.pagoEm = hojeISO();
+    salvar(); atualizarTudo(); recado("Conta marcada como paga.");
+  }
+});
+
 
 /* ---------- início ---------- */
 ajustarTextosReais();

@@ -475,6 +475,8 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <button type="button" data-tela="painel" class="ativo" data-area="financeiro">📊 Painel</button>
     <button type="button" data-tela="lancamentos" data-area="financeiro">💰 Lançamentos</button>
     <button type="button" data-tela="relatorio" data-area="financeiro">🧾 Relatório</button>
+    <button type="button" data-tela="patrimonio" data-area="financeiro administrativo">🏛️ Patrimônio</button>
+    <button type="button" data-tela="contas" data-area="financeiro">🧾 Contas a pagar</button>
     <p class="menu-grupo" data-menu-grupo="administrativo">Pastoral</p>
     <button type="button" data-tela="acesso" id="menu-acesso" data-area="administrativo" data-gerenciador="1">🔑 Usuários e acessos</button>
     <button type="button" data-tela="documentos" id="menu-documentos" data-area="administrativo" data-gerenciador="1">📄 Documentos</button>
@@ -488,6 +490,12 @@ window.addEventListener("beforeinstallprompt", function (evento) {
     <button type="button" data-tela="devocional" data-area="membro administrativo">📖 Devocional</button>
     <button type="button" data-tela="podcast" data-area="membro administrativo">🎙️ Podcast</button>
     <button type="button" data-tela="dizimo" data-area="membro administrativo">💛 Dízimo e oferta</button>
+    <button type="button" data-tela="departamentos" data-area="membro administrativo">🎵 Departamentos e escalas</button>
+    <button type="button" data-tela="grupos" data-area="membro administrativo">🏠 Grupos e células</button>
+    <button type="button" data-tela="kids" data-area="membro administrativo">🧒 Kids</button>
+    <button type="button" data-tela="ensino" data-area="membro administrativo">📚 Ensino</button>
+    <button type="button" data-tela="mural-ministerio" data-area="membro administrativo">📌 Mural do ministério</button>
+    <button type="button" data-tela="visitas" data-area="membro administrativo">🚪 Solicitar visita</button>
     <button type="button" data-tela="ficha" data-area="membro administrativo">👤 Minha ficha</button>
   </nav>
 
@@ -611,6 +619,9 @@ window.addEventListener("beforeinstallprompt", function (evento) {
       </div>
       <p class="nota">O PDF baixa direto no aparelho. A planilha abre no Excel, Google Planilhas ou similar. Os dois respeitam período, unidade, tipo e categoria escolhidos.</p>
     </section>
+
+    <section id="tela-patrimonio" class="tela" hidden><div id="mod-patrimonio"></div></section>
+    <section id="tela-contas" class="tela" hidden><div id="mod-contas"></div></section>
 
     <!-- ACESSO -->
     <section id="tela-acesso-usuarios" class="tela" hidden>
@@ -1204,6 +1215,13 @@ window.addEventListener("beforeinstallprompt", function (evento) {
         <p class="nota" id="pix-vazio" hidden>A chave Pix ainda não foi cadastrada pela área Pastoral.</p>
       </article>
     </section>
+
+    <section id="tela-departamentos" class="tela" hidden><div id="mod-departamentos"></div></section>
+    <section id="tela-grupos" class="tela" hidden><div id="mod-grupos"></div></section>
+    <section id="tela-kids" class="tela" hidden><div id="mod-kids"></div></section>
+    <section id="tela-ensino" class="tela" hidden><div id="mod-ensino"></div></section>
+    <section id="tela-mural-ministerio" class="tela" hidden><div id="mod-mural-ministerio"></div></section>
+    <section id="tela-visitas" class="tela" hidden><div id="mod-visitas"></div></section>
 
     <section id="tela-ficha" class="tela" hidden>
       <h2>Minha ficha de membro</h2>
