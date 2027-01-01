@@ -1,7 +1,16 @@
 /* SINODO: cópia leve guardada no celular, para abrir como aplicativo
-   instalado e continuar abrindo sem internet. Para publicar versão
-   nova, troque o número no nome do cache e envie este arquivo junto. */
-const CACHE = "sinodo-v48-2027-01-01-atualizacao";
+   instalado e continuar abrindo sem internet.
+   TODA PUBLICAÇÃO FUTURA: atualize junto o número do CACHE e a
+   lista NOVIDADES abaixo, em português claro e curto, e envie este
+   arquivo junto. O balão "Nova versão disponível" pergunta as
+   novidades a este service worker novo que está aguardando, então
+   o texto acompanha a versão certa mesmo com publicações seguidas. */
+const CACHE = "sinodo-v49-2027-01-01-novidades-balao";
+const NOVIDADES = [
+  "Patrimônio com número de identificação: já tem, gerar automaticamente ou deixar sem numeração.",
+  "Foto do item no Patrimônio.",
+  "Correção da atualização de versão."
+];
 const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "config.js",
   "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
   "apple-touch-icon.png", "manifest.webmanifest",
@@ -22,6 +31,12 @@ self.addEventListener("install", e => {
 });
 self.addEventListener("message", e => {
   const tipo = e.data && e.data.type;
+  if (tipo === "NOVIDADES_VERSAO") {
+    const porta = e.ports && e.ports[0];
+    if (porta) porta.postMessage({ type: "NOVIDADES_VERSAO",
+      versao: CACHE, novidades: NOVIDADES });
+    return;
+  }
   if (tipo === "SKIP_WAITING" || tipo === "ATUALIZAR_AGORA") {
     /* Limpa caches antigos antes de ativar; dados locais, sessão e
        banco não são tocados (só Cache Storage de arquivos do app). */

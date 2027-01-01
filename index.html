@@ -1332,8 +1332,10 @@ window.addEventListener("beforeinstallprompt", function (evento) {
 <div id="balao-nova-versao" class="balao-nova-versao" role="alertdialog"
      aria-labelledby="balao-nova-versao-titulo" hidden>
   <strong id="balao-nova-versao-titulo">Nova versão disponível</strong>
-  <p>Tem uma versão nova do SINODO pronta neste aparelho.
-    Atualizar não apaga seus dados nem encerra sua sessão.</p>
+  <p id="balao-nova-versao-texto">Tem uma versão nova do SINODO pronta
+    neste aparelho.</p>
+  <ul id="balao-nova-versao-novidades" hidden></ul>
+  <p>Atualizar não apaga seus dados nem encerra sua sessão.</p>
   <div class="balao-acoes">
     <button class="botao dourado" type="button" id="botao-atualizar-agora">Atualizar agora</button>
     <button class="botao claro" type="button" id="botao-atualizar-depois">Agora não</button>

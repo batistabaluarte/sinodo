@@ -331,6 +331,8 @@ a.botao{display:inline-block}
   box-shadow:0 16px 42px rgba(0,0,0,.38)}
 .balao-nova-versao strong{font-size:1.05rem;color:var(--dourado-claro)}
 .balao-nova-versao p{margin:.45rem 0 .85rem;line-height:1.45}
+.balao-nova-versao ul{margin:.2rem 0 .85rem;padding-left:1.2rem;line-height:1.45}
+.balao-nova-versao li{margin:.25rem 0}
 .balao-acoes{display:flex;gap:.6rem;flex-wrap:wrap}
 .balao-acoes .botao{flex:1;min-width:130px}
 @media print{.balao-nova-versao{display:none!important}}

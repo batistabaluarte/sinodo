@@ -8627,6 +8627,12 @@ $("form-dono-igreja").addEventListener("submit", ev => {
    Sem botão fixo: só o balão "Nova versão disponível", sempre que
    uma versão nova do
    service worker terminar de instalar e ficar aguardando.
+   O balão informa o que foi atualizado (Junio, 01/01/2027):
+   pergunta as novidades ao service worker novo que está
+   aguardando (NOVIDADES no sw.js), para o texto acompanhar a
+   versão certa mesmo com publicações seguidas. Toda publicação
+   futura deve atualizar esse texto junto com a versão do cache.
+   Se a pergunta falhar, o balão aparece com texto genérico.
    Atualizar agora ativa a versão nova, o service worker limpa os
    caches antigos e a página recarrega. Nada aqui apaga dados
    locais (localStorage), sessão ou banco: só Cache Storage de
@@ -8637,6 +8643,7 @@ const atualizacaoVersao = (() => {
   let recarregando = false;
   let dispensadoWorker = null;
   let aplicando = false;
+  let pedidoNovidades = 0;
   const statusEls = () => [...document.querySelectorAll("[data-atualizar-status]")];
   function status(texto) {
     statusEls().forEach(el => { el.textContent = texto || ""; el.hidden = !texto; });
@@ -8645,6 +8652,40 @@ const atualizacaoVersao = (() => {
   function mostrarBalao() {
     const balao = $("balao-nova-versao");
     if (balao) balao.hidden = false;
+  }
+  /* Pergunta ao worker aguardando o que mudou na versão dele.
+     Sem resposta em 800ms, fica o texto genérico do balão e o
+     Atualizar agora continua funcionando normalmente. */
+  function preencherNovidades(worker) {
+    const texto = $("balao-nova-versao-texto");
+    const lista = $("balao-nova-versao-novidades");
+    if (!texto || !lista) return;
+    const pedido = ++pedidoNovidades;
+    texto.textContent = "Tem uma versão nova do SINODO pronta neste aparelho.";
+    lista.replaceChildren();
+    lista.hidden = true;
+    if (!worker || typeof MessageChannel === "undefined") return;
+    try {
+      const canal = new MessageChannel();
+      const prazo = setTimeout(() => { canal.port1.close(); }, 800);
+      canal.port1.onmessage = e => {
+        clearTimeout(prazo);
+        canal.port1.close();
+        if (pedido !== pedidoNovidades) return;
+        const novidades = e.data && Array.isArray(e.data.novidades)
+          ? e.data.novidades.filter(n => typeof n === "string" && n.trim())
+          : [];
+        if (!novidades.length) return;
+        texto.textContent = "O que mudou nesta versão:";
+        lista.replaceChildren(...novidades.map(n => {
+          const item = document.createElement("li");
+          item.textContent = n;
+          return item;
+        }));
+        lista.hidden = false;
+      };
+      worker.postMessage({ type: "NOVIDADES_VERSAO" }, [canal.port2]);
+    } catch (_) { /* fica o texto genérico */ }
   }
   function esconderBalao() {
     const balao = $("balao-nova-versao");
@@ -8655,7 +8696,10 @@ const atualizacaoVersao = (() => {
     aguardando = worker;
     /* Dispensado por enquanto não volta sozinho a cada verificação;
        reaparece ao reabrir o aplicativo ou quando sair outra versão. */
-    if (forcar || worker !== dispensadoWorker) mostrarBalao();
+    if (forcar || worker !== dispensadoWorker) {
+      preencherNovidades(worker);
+      mostrarBalao();
+    }
   }
   function acompanharInstalacao(worker) {
     if (!worker) return;
@@ -8776,7 +8820,7 @@ const atualizacaoVersao = (() => {
     window.addEventListener("online", () => verificar(false));
     setInterval(() => verificar(false), 30 * 60 * 1000);
   }
-  return { verificar, aplicar, mostrarBalao,
+  return { verificar, aplicar, mostrarBalao, preencherNovidades,
     get aguardando() { return !!aguardando; } };
 })();
 window.__sinodoAtualizacao = atualizacaoVersao;
