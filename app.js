@@ -8679,13 +8679,14 @@ const atualizacaoVersao = (() => {
       return false;
     }
     try {
-      if (!registro) vigiarRegistro(await navigator.serviceWorker.register("sw.js"));
-      if (registro.waiting && navigator.serviceWorker.controller) {
-        novaVersaoPronta(registro.waiting, manual);
-        if (manual) status("Nova versão disponível. Toque em Atualizar agora.");
-        return true;
-      }
+      if (!registro) vigiarRegistro(await navigator.serviceWorker.register("sw.js",
+        { updateViaCache: "none" }));
       if (manual) status("Procurando versão nova…");
+      /* Sempre procura no servidor, mesmo já havendo versão
+         aguardando: com duas publicações seguidas, a aguardando
+         pode ser a anterior e a mais nova ainda nem foi vista.
+         updateViaCache "none" impede o navegador de responder
+         com o sw.js guardado no cache HTTP. */
       await registro.update();
       /* Dá tempo de uma instalação recém-descoberta terminar. */
       for (let i = 0; i < 20 && registro.installing; i++) {
@@ -8709,12 +8710,31 @@ const atualizacaoVersao = (() => {
     location.reload();
   }
   async function aplicar() {
-    const worker = aguardando || (registro && registro.waiting);
     esconderBalao();
+    status("Atualizando para a versão nova…");
+    /* Antes de ativar, confirma no servidor qual é a versão mais
+       nova: se saíram duas publicações seguidas, a aguardando
+       pode ser a anterior. Espera uma instalação em curso acabar
+       para ativar sempre a última. */
+    try {
+      if (!registro) vigiarRegistro(await navigator.serviceWorker.register("sw.js",
+        { updateViaCache: "none" }));
+      await registro.update();
+      for (let i = 0; i < 40 && registro.installing; i++) {
+        await new Promise(r => setTimeout(r, 250));
+      }
+    } catch (_) { /* sem rede, ativa a aguardando que já está no aparelho */ }
+    const worker = (registro && registro.waiting) || aguardando;
     if (worker) {
+      aguardando = worker;
       aplicando = true;
       status("Atualizando para a versão nova…");
-      /* controllerchange dispara quando a versão nova assume. */
+      /* controllerchange dispara quando a versão nova assume;
+         o estado "activated" é a segunda garantia e o prazo é
+         só a última, para nunca ficar preso na versão velha. */
+      worker.addEventListener("statechange", () => {
+        if (worker.state === "activated") recarregarUmaVez();
+      });
       setTimeout(recarregarUmaVez, 4000);
       worker.postMessage({ type: "SKIP_WAITING" });
       return true;
@@ -8742,7 +8762,7 @@ const atualizacaoVersao = (() => {
       /* Só recarrega se foi a pessoa que pediu a atualização. */
       if (aplicando) recarregarUmaVez();
     });
-    navigator.serviceWorker.register("sw.js")
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
       .then(reg => { vigiarRegistro(reg); return reg.update().catch(() => {}); })
       .then(() => { if (registro && registro.waiting
           && navigator.serviceWorker.controller) novaVersaoPronta(registro.waiting); })

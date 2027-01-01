@@ -1,7 +1,7 @@
 /* SINODO: cópia leve guardada no celular, para abrir como aplicativo
    instalado e continuar abrindo sem internet. Para publicar versão
    nova, troque o número no nome do cache e envie este arquivo junto. */
-const CACHE = "sinodo-v47-2027-01-01-patrimonio";
+const CACHE = "sinodo-v48-2027-01-01-atualizacao";
 const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "config.js",
   "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
   "apple-touch-icon.png", "manifest.webmanifest",
@@ -13,7 +13,12 @@ self.addEventListener("install", e => {
      quando a pessoa toca em Atualizar agora (mensagem abaixo).
      Na primeira instalação não há versão anterior, então ativa
      normalmente ao terminar de instalar. */
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)));
+  /* cache "reload": busca cada arquivo direto no servidor, sem
+     reaproveitar o cache HTTP do navegador. Sem isso, duas
+     publicações seguidas faziam a versão nova guardar os arquivos
+     da anterior e o aparelho "atualizava" para a versão velha. */
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(
+    ARQUIVOS.map(a => new Request(a, { cache: "reload" })))));
 });
 self.addEventListener("message", e => {
   const tipo = e.data && e.data.type;
@@ -34,7 +39,12 @@ self.addEventListener("fetch", e => {
   if (e.request.method !== "GET") return;
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request).then(resposta => {
+  /* Arquivos do aplicativo sempre revalidados no servidor
+     ("no-cache"), para o recarregamento depois de atualizar
+     nunca pegar app.js/index guardados no cache HTTP. */
+  const pedido = /\.(?:html|js|css|webmanifest)$/.test(url.pathname)
+    ? new Request(e.request, { cache: "no-cache" }) : e.request;
+  e.respondWith(fetch(pedido).then(resposta => {
     if (resposta.ok) {
       const copia = resposta.clone();
       caches.open(CACHE).then(c => c.put(e.request, copia));
