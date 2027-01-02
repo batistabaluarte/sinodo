@@ -5,11 +5,10 @@
    arquivo junto. O balão "Nova versão disponível" pergunta as
    novidades a este service worker novo que está aguardando, então
    o texto acompanha a versão certa mesmo com publicações seguidas. */
-const CACHE = "sinodo-v49-2027-01-01-novidades-balao";
+const CACHE = "sinodo-v50-2027-01-02-patrimonio-contas-banco";
 const NOVIDADES = [
-  "Patrimônio com número de identificação: já tem, gerar automaticamente ou deixar sem numeração.",
-  "Foto do item no Patrimônio.",
-  "Correção da atualização de versão."
+     "Patrimônio e Contas a pagar foram corrigidos para guardar no banco e persistir ao recarregar."
+   
 ];
 const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "config.js",
   "icon.svg", "icon-192.png", "icon-512.png", "icon-maskable-512.png",
